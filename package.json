@@ -1,0 +1,23 @@
+{
+  "name": "nextjs-plus",
+  "version": "0.0.1",
+  "description": "Type-safe helpers and utilities for Next.js (coming soon)",
+  "homepage": "https://github.com/bennettdams/nextjs-plus#readme",
+  "files": [
+    "dist"
+  ],
+  "bugs": {
+    "url": "https://github.com/bennettdams/nextjs-plus/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bennettdams/nextjs-plus.git"
+  },
+  "license": "ISC",
+  "author": "Bennett Dams",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  }
+}
