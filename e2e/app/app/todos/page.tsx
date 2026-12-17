@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { filters, labels } from "./filters";
 import { routes } from "./routes";
-import { StatusFilter } from "./status-filter";
+import { LabelForm, StatusFilter } from "./status-filter";
 
 const todos = [
   { title: "Buy milk", status: "open", label: "home" },
@@ -13,30 +12,16 @@ async function Results(props: PageProps<"/todos">) {
   const values = await routes.todos.parseSearchParams(props, { onInvalid: "fallback" });
   const visible = todos.filter(
     (todo) =>
+      (!values.q || todo.title.toLowerCase().includes(values.q.toLowerCase())) &&
       (!values.status || todo.status === values.status) &&
       (!values.labels || values.labels.includes(todo.label)),
   );
 
   return (
     <>
-      {/* Remount to discard the uncontrolled page input and its error when filters change.
-          A page-only key would keep a rejected draft when switching status on page 1. */}
-      <StatusFilter key={JSON.stringify(values)} />
+      <StatusFilter />
       <p>Page {values.page}</p>
-      <form method="get" key={values.labels?.join(",")}>
-        {values.status && <input type="hidden" name={filters.keys.status} value={values.status} />}
-        <label>
-          Labels
-          <select name={filters.keys.labels} multiple defaultValue={values.labels ?? []}>
-            {labels.map((label) => (
-              <option key={label} value={label}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button>Apply labels</button>
-      </form>
+      <LabelForm />
       <ul>
         {visible.map((todo) => (
           <li key={todo.title}>

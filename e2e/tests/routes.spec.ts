@@ -58,7 +58,12 @@ test("a route handler returns a single HTTP redirect and leaves valid URLs alone
   for (const url of [target.href, path + "&page=1&blank=&q=a%20b"]) {
     const valid = await request.get(url, { maxRedirects: 0 });
     expect(valid.status()).toBe(200);
-    expect(await valid.json()).toEqual({ status: "open", page: 1, labels: ["home", "work"] });
+    expect(await valid.json()).toEqual({
+      status: "open",
+      page: 1,
+      labels: ["home", "work"],
+      q: new URL(url, target).searchParams.get("q"),
+    });
   }
 });
 
@@ -74,7 +79,7 @@ test("a dynamic API redirect preserves the original ID and valid filters", async
     expect(corrected.status()).toBe(200);
     expect(await corrected.json()).toEqual({
       todoId,
-      filters: { status: "open", page: 1, labels: null },
+      filters: { status: "open", page: 1, labels: null, q: null },
     });
   }
 });

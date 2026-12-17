@@ -1,5 +1,10 @@
 # nextjs-plus
 
+`nextjs-plus` provides type-safe helpers for the Next.js App Router.
+Define your URL filters once with Zod, then reuse them in pages, links, API endpoints, and client controls.
+
+## TL;DR
+
 1. **[Search params](#1-search-params)**
 
    Read and validate URL filters with Zod.
@@ -18,16 +23,26 @@
    todo.href({ todoId: 42 }, values); // "/todos/42?status=open"
    ```
 
-The prototype targets Next.js 16, React 19, and Zod 4. **Next.js 16.0.11 is
-unsupported** because it can fail on [paths containing a percent sign](#22-path-parameters).
+3. **[Client URL state](#3-client-url-state)**
+
+   Update filters in the URL and show changes while the server loads the results.
+
+   ```ts
+   const { set } = useSearchParamsState(filters);
+   const showDone = () => set({ status: "done" }, { history: "push" });
+   ```
+
+The prototype uses Next.js 16, React 19, and Zod 4.
+Next.js 16.0.11 is unsupported because it can fail on [paths containing a percent sign](#22-path-parameters).
+You can [run the todo app locally](#development) to try the examples.
 
 ## 1. Search params
 
 ### 1.1 Search definitions
 
-`defineSearchParams` maps each query key to an [`sp` field](#15-field-reference).
-The `sp` helper determines how to read and write the URL value.
-Your Zod schema determines which values the field accepts.
+Use `defineSearchParams` to describe the filters in your URL.
+Each key names a query parameter. The [`sp` helper](#15-field-reference)
+reads and writes the value. Zod checks whether the value is valid.
 
 <!-- prettier-ignore -->
 ```ts
@@ -44,9 +59,8 @@ export const filters = defineSearchParams({
 export type Filters = InferSearchParams<typeof filters>;
 ```
 
-`sp.string` reads the first `status` value. `sp.list` reads every `labels` value.
-In both cases, `z.enum` checks each string against the allowed choices.
-`sp.number` converts `"2"` to a number before Zod checks for a positive integer.
+Pass the query to `filters.parse`. You get a number for `page` and an array
+for the repeated `labels` key.
 
 ```ts
 import { filters } from "./filters";
@@ -55,6 +69,10 @@ const query = new URLSearchParams("status=open&page=2&labels=home&labels=work");
 filters.parse(query);
 // { status: "open", page: 2, labels: ["home", "work"] }
 ```
+
+`sp.string` reads the first `status` value. `sp.list` reads every `labels` value.
+In both cases, `z.enum` checks each string against the allowed choices.
+`sp.number` converts `"2"` to a number before Zod checks for a positive integer.
 
 | API                                 | Result                                                                                                     |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -67,8 +85,9 @@ filters.parse(query);
 
 ### 1.2 Server Components
 
-A page's `searchParams` prop is a promise. `DoneLink` awaits the parsed
-filters, keeps the labels, and resets the page to its default.
+Pass the page's `searchParams` promise to `filters.parse` and await the result.
+To build a link, pass the values you want to keep to `filters.serialize`.
+Here, **Done** keeps the labels and resets the page to 1.
 
 <!-- prettier-ignore -->
 ```tsx
@@ -99,8 +118,8 @@ keys such as `utm_source`. Your code supplies the path unless you use
 
 ### 1.3 Client Components
 
-`useSearchParams()` returns the current query, so `parse` returns the values
-synchronously.
+To read filters in a Client Component, pass `useSearchParams()` to `filters.parse`.
+You get the values immediately. To change the filters, use [`useSearchParamsState`](#3-client-url-state).
 
 <!-- prettier-ignore -->
 ```tsx
@@ -117,8 +136,8 @@ export function ActiveLabels() {
 ```
 
 An uncontrolled input reads `defaultValue` when it mounts. The
-[todo list](e2e/app/app/todos/page.tsx) uses `key={JSON.stringify(values)}` on
-`StatusFilter` to reset the page input and its error whenever a filter changes.
+[todo controls](e2e/app/app/todos/status-filter.tsx) use `key={JSON.stringify(values)}` on
+`PageForm` to reset the page input and its error whenever a filter changes.
 A key based on `page` alone would keep a rejected edit if only `status` changed.
 
 ### 1.4 Defaults and validation errors
@@ -242,9 +261,9 @@ Custom overwrites can also change the value on each read.
 
 ## 2. Typed routes
 
-`route` checks page templates against `PageProps` and API endpoint templates
-against `RouteContext`. For example,
-`route("/todos/[todoId]").href({ todoId: 42 })` returns `"/todos/42"`.
+Use `route` to build a URL without joining strings yourself.
+For example, `route("/todos/[todoId]").href({ todoId: 42 })` returns `"/todos/42"`.
+TypeScript checks page paths against `PageProps` and API paths against `RouteContext`.
 Without a search definition, the route exposes only `href`.
 
 The [todo app's Next.js config](e2e/app/next.config.ts) sets `typedRoutes: true`.
@@ -329,9 +348,9 @@ the [browser test](e2e/tests/routes.spec.ts), such as 16.4.6 or 16.5.2.
 
 ### 2.3 Correct an invalid URL
 
-Pass the arguments Next.js gives you directly to `parseSearchParams`.
-The route calls `filters.parse` and returns a promise for the same filter values.
-If a filter is invalid, the route redirects by default.
+By default, `filters.parse` uses the field's default or `null` for an invalid value.
+`parseSearchParams` redirects to a URL without the invalid keys.
+To keep the URL and use the same defaults as `filters.parse`, pass `onInvalid: "fallback"`.
 
 | Where you call it | Call                                                           | Query source                   |
 | ----------------- | -------------------------------------------------------------- | ------------------------------ |
@@ -388,10 +407,175 @@ To return the default page without a redirect, pass the options last.
 const filters = await routes.todoApi.parseSearchParams(request, context, { onInvalid: "fallback" });
 ```
 
+## 3. Client URL state
+
+Use `useSearchParamsState` to read and update filters in a Client Component.
+The controls show your changes immediately, even while the server loads the results.
+
+Define [`filters`](#11-search-definitions) outside the component.
+Pass the same object to each control so they share pending edits.
+If you recreate `filters` on each render, the hook cancels unsent edits.
+
+<!-- prettier-ignore -->
+```tsx
+"use client";
+
+import { useSearchParamsState } from "nextjs-plus/search-params/client";
+import { filters } from "./filters";
+
+export function StatusFilter() {
+	const { values, set, reset, isPending } = useSearchParamsState(filters, { history: "push" });
+
+	return (
+		<nav aria-label="Filter todos" aria-busy={isPending}>
+			<button
+				aria-pressed={values.status === "done"}
+				onClick={() => set({ status: "done", page: null })}
+			>
+				Done
+			</button>
+			<button onClick={() => reset()}>Reset filters</button>
+		</nav>
+	);
+}
+```
+
+At `/todos?page=3&labels=home`, select **Done**.
+The URL changes to `/todos?status=done&labels=home`.
+Clearing `page` restores its default of 1. **Reset filters** removes all
+the filters but keeps unrelated parameters such as `utm=x` and the fragment `#list`.
+
+### 3.1 Updates and history
+
+`set` changes only the fields you pass. Use `null` to clear a field.
+The [same validation rules](#14-defaults-and-validation-errors) apply to `set`
+and `serialize`. Invalid values throw before the hook changes pending values
+or browser history.
+
+To avoid duplicate requests, the hook compares the new query with the request
+in progress. If no request is in progress, it compares the query with the current URL.
+
+Pass options to the hook to set defaults for that control. Each call to
+`set` or `reset` can override them.
+
+| Option        | Default                                                | Other choice                                                                   |
+| ------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `navigation`  | `"server"` requests updated server results.            | `"shallow"` uses native browser history. The server results stay as they were. |
+| `history`     | `"replace"` edits the current entry.                   | `"push"` adds an entry so Back restores the previous filters.                  |
+| `unknownKeys` | `"keep"` preserves unrelated keys and repeated values. | `"drop"` removes all undeclared keys.                                          |
+
+Use shallow navigation for settings that only affect the client.
+The [todo controls](e2e/app/app/todos/status-filter.tsx) use it to hide
+the search box in compact view.
+
+If a server request is in progress, the hook waits for the response before
+applying a shallow change to the resulting URL. This also applies when the
+controls use different definitions. For example, click **Done** and then
+**Compact view**. The app shows completed todos in compact view.
+Leaving the page discards the queued display change.
+
+By default, shallow replacement clears app data in `history.state`.
+Use `selectHistoryState` to keep specific fields. Return a new object with
+only the fields your app owns, or return `null`. Copying the entire state
+can include private Next.js fields that prevent the router from updating.
+The hook skips the callback for pushes and server requests.
+
+<!-- prettier-ignore -->
+```ts
+const display = useSearchParamsState(view, {
+	navigation: "shallow",
+	selectHistoryState(state) {
+		return state && typeof state === "object" && "selection" in state
+			? { selection: state.selection }
+			: null;
+	},
+});
+```
+
+### 3.2 Debounced search
+
+Pass `debounceMs` to `set` to delay a server request. Add `q: sp.string()`
+to the [filter definition](#11-search-definitions), as in the
+[todo app](e2e/app/app/todos/filters.ts).
+The input displays each edit immediately. The server receives the query
+after 300 ms without another edit.
+
+<!-- prettier-ignore -->
+```tsx
+function Search() {
+	const { values, set } = useSearchParamsState(filters);
+
+	return (
+		<form onSubmit={(event) => {
+			event.preventDefault();
+			set({ q: values.q });
+		}}>
+			<input
+				aria-label="Search todos"
+				value={values.q ?? ""}
+				onChange={(event) => set({ q: event.target.value, page: null }, { debounceMs: 300 })}
+			/>
+			<button>Search</button>
+		</form>
+	);
+}
+```
+
+Press **Enter** to send the pending search immediately.
+The form calls `set` without `debounceMs`. If the search has already run,
+the hook skips the request.
+
+An immediate server update includes all pending edits for the same
+definition and uses the submitting control's history option. The
+[labels form](e2e/app/app/todos/status-filter.tsx) uses `history: "push"`.
+If you apply labels while typing, the form submits both edits in one
+request. **Back** restores the previous URL even if only the search text changed.
+
+`isPending` covers the delay and the server request.
+Each definition has one timer. Each debounced edit restarts that timer
+with its own delay. When an input unmounts, the hook removes only the
+unsent fields that input last edited. Other inputs keep their deadline.
+
+A shallow change updates the display without submitting the text early.
+If the search box stays mounted, the search runs at the original deadline.
+
+### 3.3 Links that ask for confirmation
+
+**Back**, **Forward**, and ordinary links cancel pending edits automatically.
+If a React click handler or `onNavigate` can prevent a local navigation,
+add `data-search-params="manual"` to the link. Call `cancelPending()`
+only when the user agrees to leave. Canceling the dialog keeps the text
+and its timer.
+
+<!-- prettier-ignore -->
+```tsx
+import Link from "next/link";
+
+function LeaveLink() {
+	const { cancelPending } = useSearchParamsState(filters);
+	return (
+		<Link
+			href="/todos"
+			data-search-params="manual"
+			onNavigate={(event) => {
+				if (window.confirm("Leave this page?")) cancelPending();
+				else event.preventDefault();
+			}}
+		>
+			Leave
+		</Link>
+	);
+}
+```
+
+`cancelPending()` clears pending edits for all controls on the page.
+The controls show the values from the URL again. The hook cannot cancel
+a request it already sent to the server.
+
 ## Development
 
 The [todo app](e2e/app/app/todos) uses a packed copy of the library.
-The following commands start the app from the repository root with Node.js 26 and npm.
+With Node.js 26 and npm, run these commands from the repository root.
 
 ```sh
 npm ci
@@ -399,9 +583,11 @@ npm run e2e:prepare
 npm run dev -w e2e/app
 ```
 
-On the [filtered list](http://localhost:3000/todos?status=open&page=2&labels=home&labels=work),
-**Done** resets the page to 1 and keeps both labels in the URL.
-After a library change, `npm run e2e:prepare` refreshes the packed copy.
+Open the [filtered list](http://localhost:3000/todos?status=open&page=2&labels=home&labels=work).
+You should see **Buy milk** on page 2. Select **Done** to see **Water the plants**
+on page 1. The URL keeps both labels.
+
+After you change the library, run `npm run e2e:prepare` again to update the packed copy.
 
 The [contributor guide](CONTRIBUTING.md) covers tests, supported versions,
 and releases.
@@ -413,7 +599,6 @@ The [implementation plan](IMPLEMENTATION.md) tracks progress. The
 
 | Planned API                                                                                                 | Purpose                                                                    |
 | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| [Client URL state](features-nextjs-plus.md#client-state)                                                    | Show filter changes before navigation finishes and debounce searches.      |
 | [Cache tags](features-nextjs-plus.md#cache-tags) and [gated queries](features-nextjs-plus.md#gated-queries) | Invalidate related data and check access on every read.                    |
 | [Server Actions](features-nextjs-plus.md#actions-and-forms)                                                 | Handle typed results and errors consistently across forms and buttons.     |
 | [Forms](features-nextjs-plus.md#submission) and [form data](features-nextjs-plus.md#form-data)              | Share validation with the server and keep edits after a failed submission. |
@@ -425,6 +610,7 @@ The [implementation plan](IMPLEMENTATION.md) tracks progress. The
 
 The project uses these criteria for public APIs.
 
+- Public APIs should be simple and easy to understand at the call site. Check the [E2E app](e2e/app/app) for unnecessary setup or code that manages library internals.
 - Each helper solves a recurring App Router or React problem. General utilities stay internal.
 - Helpers work independently and import only the dependencies they need.
 - TypeScript infers types from application code. Filters, forms, and Server Actions can share Zod fields.

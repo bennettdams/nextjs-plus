@@ -25,6 +25,10 @@
     "./search-params": {
       "types": "./dist/search-params/index.d.ts",
       "default": "./dist/search-params/index.js"
+    },
+    "./search-params/client": {
+      "types": "./dist/search-params/client/index.d.ts",
+      "default": "./dist/search-params/client/index.js"
     }
   },
   "scripts": {

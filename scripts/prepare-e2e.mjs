@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
@@ -37,11 +37,13 @@ execFileSync("tar", ["-xzf", resolve(packDir, filename), "-C", target, "--strip-
 // Resolve from the app's location and follow symlinks. Fail before Next.js
 // builds if the public import points anywhere except the unpacked copy.
 const fromApp = createRequire(resolve("e2e/app/package.json"));
-for (const entry of ["search-params", "routes"]) {
+for (const entry of ["search-params", "search-params/client", "routes"]) {
   assert.equal(
     realpathSync(fromApp.resolve(`nextjs-plus/${entry}`)),
     realpathSync(resolve(target, `dist/${entry}/index.js`)),
   );
+  const source = readFileSync(fromApp.resolve(`nextjs-plus/${entry}`), "utf8");
+  assert.equal(source.startsWith('"use client"'), entry === "search-params/client");
   // The same file must stay private when addressed through its dist path.
   assert.throws(() => fromApp.resolve(`nextjs-plus/dist/${entry}/index.js`), {
     code: "ERR_PACKAGE_PATH_NOT_EXPORTED",

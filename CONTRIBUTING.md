@@ -5,6 +5,8 @@ Start with the [design principles](README.md#design-principles) and the
 test and a behavioral test alongside each public API. When fixing a bug, add
 a regression test at the simplest level that reproduces it.
 
+When you edit the README, follow the [required README structure](AGENTS.md#readme-structure).
+
 ## Local setup
 
 Use Node.js 26 and npm from the repository root. The root package is the

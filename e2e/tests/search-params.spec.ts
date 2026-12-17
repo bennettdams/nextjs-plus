@@ -95,7 +95,8 @@ test("native GET submission sends one entry per selected label", async ({ page }
   await expect(page.getByRole("listitem")).toHaveText(["Buy milk"]);
   await page.getByLabel("Labels").selectOption(["home", "work"]);
   const request = page.waitForRequest((req) => req.isNavigationRequest() && req.method() === "GET");
-  await page.getByRole("button", { name: "Apply labels" }).click();
+  // Exercise the native GET fallback without invoking the hydrated submit handler.
+  await page.getByLabel("Labels").evaluate((select: HTMLSelectElement) => select.form!.submit());
   expect(new URL((await request).url()).searchParams.getAll("labels")).toEqual(["home", "work"]);
   await expect(page).toHaveURL("/todos?labels=home&labels=work");
   await expect(page.getByRole("listitem")).toHaveCount(2);

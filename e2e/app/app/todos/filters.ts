@@ -6,6 +6,7 @@ export const filters = defineSearchParams({
   status: sp.string(z.enum(["open", "done"])),
   page: sp.number(z.number().int().positive()).default(1),
   labels: sp.list(z.enum(labels)),
+  q: sp.string(),
 });
 
 export type Filters = InferSearchParams<typeof filters>;
