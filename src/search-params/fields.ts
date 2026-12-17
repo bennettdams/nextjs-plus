@@ -119,8 +119,6 @@ export const urlString = z.string().regex(/^[^\uD800-\uDFFF]*$/u, "Invalid Unico
 const text = urlString.min(1, { abort: true });
 export const sp = {
   string: scalar("string", urlString),
-  enum: <const T extends readonly [string, ...string[]]>(values: T): Field<T[number]> =>
-    field("string", text.pipe(z.enum(values)), null),
   number: scalar("number", z.number()),
   boolean: scalar("boolean", z.boolean()),
   // Only four-digit UTC years can be read back by the ISO parser.

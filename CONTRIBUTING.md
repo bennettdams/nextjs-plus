@@ -60,7 +60,11 @@ the library's type and unit tests with Zod 4.0.0 installed at the root.
 | ------- | ------------------------------------------ | --------------------------------------------------------- |
 | 26      | Locked versions                            | Chromium, plus Firefox and WebKit on main and manual runs |
 | 24      | Latest 16.x, 19.x and 4.x                  | Chromium                                                  |
-| 22      | Latest patches of 16.0.x, 19.0.x and 4.0.x | Chromium                                                  |
+| 22      | Latest patches of 16.4.x, 19.0.x and 4.0.x | Chromium                                                  |
+
+The Node.js 22 job uses Next.js 16.4.x so it can run the full browser suite.
+Earlier releases can fail on [a percent sign in a page ID](README.md#22-path-parameters).
+The package still accepts earlier 16.x releases except 16.0.11.
 
 Playwright retains traces on failure. Download the CI artifact and run
 `npx playwright show-trace path/to/trace.zip` to inspect one.

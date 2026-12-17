@@ -3,7 +3,7 @@ import { z } from "zod";
 
 export const labels = ["home", "work"] as const;
 export const filters = defineSearchParams({
-  status: sp.enum(["open", "done"]),
+  status: sp.string(z.enum(["open", "done"])),
   page: sp.number(z.number().int().positive()).default(1),
   labels: sp.list(z.enum(labels)),
 });

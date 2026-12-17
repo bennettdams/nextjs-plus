@@ -8,3 +8,6 @@ package-lock.json
 e2e/app/next-env.d.ts
 features-nextjs-plus.md
 CHANGELOG.md
+
+# Installed skills are managed by the skill installer.
+.agents/skills

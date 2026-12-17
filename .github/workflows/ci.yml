@@ -43,7 +43,7 @@ jobs:
           - node: 24
             peers: latest
           - node: 22
-            peers: minimum
+            peers: earlier
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -51,9 +51,9 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - name: Test the oldest supported minor lines with current patches
-        if: matrix.peers == 'minimum'
-        run: npm install --no-save next@16.0 react@19.0 react-dom@19.0 zod@4.0 -w e2e/app
+      - name: Test earlier Next.js, React and Zod releases
+        if: matrix.peers == 'earlier'
+        run: npm install --no-save next@16.4 react@19.0 react-dom@19.0 zod@4.0 -w e2e/app
       - name: Test the latest supported majors
         if: matrix.peers == 'latest'
         run: npm install --no-save next@16 react@19 react-dom@19 zod@4 -w e2e/app

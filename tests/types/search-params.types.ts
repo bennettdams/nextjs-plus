@@ -4,7 +4,7 @@ import { z } from "zod";
 
 export const params = defineSearchParams({
   q: sp.string(z.string().min(1)),
-  status: sp.enum(["open", "done"]),
+  status: sp.string(z.enum(["open", "done"])),
   page: sp.number(z.number().int().positive()).default(1),
   overdue: sp.boolean(),
   due: sp.date(),
@@ -78,14 +78,14 @@ defineSearchParams({ q: "hello" });
 
 const defaults = defineSearchParams({
   page: sp.number(pageNumber).default(1),
-  status: sp.enum(["open", "done"]).default("open"),
+  status: sp.string(z.enum(["open", "done"])).default("open"),
   list: sp.list(z.enum(["a", "b"])).default(["a"]),
 });
 expectTypeOf(defaults.parse({}).page).toEqualTypeOf<z.output<typeof pageNumber>>();
 expectTypeOf(defaults.parse({}).status).toEqualTypeOf<"open" | "done">();
 expectTypeOf(defaults.parse({}).list).toEqualTypeOf<readonly ("a" | "b")[]>();
 // @ts-expect-error A default must match the field's values.
-sp.enum(["open", "done"]).default("all");
+sp.string(z.enum(["open", "done"])).default("all");
 // @ts-expect-error Bare schemas don't define URL behavior.
 defineSearchParams({ q: z.string() });
 // @ts-expect-error The defaults are immutable.
@@ -104,7 +104,7 @@ expectTypeOf(custom.keys[3]).toEqualTypeOf<"3">();
 expectTypeOf(custom.defaults.status).toEqualTypeOf<"open" | "done">();
 expectTypeOf(custom.defaults.labels).toEqualTypeOf<readonly z.output<typeof label>[]>();
 // @ts-expect-error Defaults must respect literal inputs for reused schemas, too.
-sp.string(z.enum(["open", "done"])).default("other");
+sp.string(updateTodoSchema.shape.status).default("other");
 // @ts-expect-error A number schema can restrict its input to a literal.
 sp.number(z.literal(5)).default(7);
 // @ts-expect-error Symbol keys have no representation in URLSearchParams.

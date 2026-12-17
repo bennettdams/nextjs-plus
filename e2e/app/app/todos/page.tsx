@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { filters, labels } from "./filters";
+import { routes } from "./routes";
 import { StatusFilter } from "./status-filter";
 
 const todos = [
@@ -7,8 +9,8 @@ const todos = [
   { title: "Water the plants", status: "done", label: "work" },
 ] as const;
 
-async function Results({ searchParams }: PageProps<"/todos">) {
-  const values = await filters.parse(searchParams);
+async function Results(props: PageProps<"/todos">) {
+  const values = await routes.todos.parseSearchParams(props, { onInvalid: "fallback" });
   const visible = todos.filter(
     (todo) =>
       (!values.status || todo.status === values.status) &&
@@ -37,7 +39,9 @@ async function Results({ searchParams }: PageProps<"/todos">) {
       </form>
       <ul>
         {visible.map((todo) => (
-          <li key={todo.title}>{todo.title}</li>
+          <li key={todo.title}>
+            <Link href={routes.todo.href({ todoId: todo.title }, values)}>{todo.title}</Link>
+          </li>
         ))}
       </ul>
     </>

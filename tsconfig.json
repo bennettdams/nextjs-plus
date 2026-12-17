@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "module": "NodeNext",
+    "module": "preserve",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "strict": true,
     "exactOptionalPropertyTypes": true,
@@ -11,5 +11,11 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "tsdown.config.ts", "e2e/playwright.config.ts", "e2e/tests"]
+  "include": [
+    "src",
+    "e2e/app/.next/types/routes.d.ts",
+    "tsdown.config.ts",
+    "e2e/playwright.config.ts",
+    "e2e/tests"
+  ]
 }

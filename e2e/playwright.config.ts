@@ -2,8 +2,7 @@ import { defineConfig } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 
 const baseURL = "http://127.0.0.1:3210";
-// const browsers = ["chromium", "firefox", "webkit"] as const;
-const browsers = ["chromium"] as const;
+const browsers = ["chromium", "firefox", "webkit"] as const;
 
 export default defineConfig({
   testDir: "./tests",

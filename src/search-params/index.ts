@@ -4,6 +4,9 @@ import { parseFields, type Source } from "./parse.js";
 import { serializeFields } from "./serialize.js";
 
 export { sp } from "./fields.js";
+// Consumers emitting declarations for shared filters and routes need a public
+// name for this type, which the bundler places in a private shared chunk.
+export type { Source as SearchParamsSource } from "./parse.js";
 
 type ParseOptions = { onInvalid?: "fallback" | "throw" };
 

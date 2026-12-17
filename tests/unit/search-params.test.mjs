@@ -5,7 +5,7 @@ import { z } from "zod";
 
 const params = defineSearchParams({
   q: sp.string(z.string().min(2)),
-  status: sp.enum(["open", "done"]),
+  status: sp.string(z.enum(["open", "done"])),
   page: sp.number(z.number().int().positive()),
   labels: sp.list(z.enum(["home", "work"])),
   overdue: sp.boolean(),
@@ -352,7 +352,7 @@ test("uses sp fields consistently and lets a cleared search box default to empty
   assert.equal(search.parse({}).q, "");
   assert.equal(search.serialize({ q: "" }).toString(), "");
   assert.throws(() => sp.string(z.string()).default(""), z.ZodError);
-  const status = sp.enum(["", "open"]);
+  const status = sp.string(z.enum(["", "open"]));
   assert.throws(() => status.default(""), z.ZodError);
   const filters = defineSearchParams({ status: status.default("open") });
   assert.equal(filters.parse({ status: "" }, { onInvalid: "throw" }).status, "open");

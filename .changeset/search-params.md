@@ -9,4 +9,7 @@ writes now throw a Zod error.
 
 Accept zoned timestamps with or without seconds and keep writing UTC.
 TypeScript now flags unsupported schemas such as unions and pipes when
-defining fields. Use `z.enum` for a fixed set of string choices.
+defining fields.
+
+Replace `sp.enum(choices)` with `sp.string(z.enum(choices))` for a single
+value. Use `sp.list(z.enum(choices))` for repeated values.

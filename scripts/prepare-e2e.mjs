@@ -37,12 +37,14 @@ execFileSync("tar", ["-xzf", resolve(packDir, filename), "-C", target, "--strip-
 // Resolve from the app's location and follow symlinks. Fail before Next.js
 // builds if the public import points anywhere except the unpacked copy.
 const fromApp = createRequire(resolve("e2e/app/package.json"));
-assert.equal(
-  realpathSync(fromApp.resolve("nextjs-plus/search-params")),
-  realpathSync(resolve(target, "dist/search-params/index.js")),
-);
-// The same file must stay private when addressed through its dist path.
-assert.throws(() => fromApp.resolve("nextjs-plus/dist/search-params/index.js"), {
-  code: "ERR_PACKAGE_PATH_NOT_EXPORTED",
-});
+for (const entry of ["search-params", "routes"]) {
+  assert.equal(
+    realpathSync(fromApp.resolve(`nextjs-plus/${entry}`)),
+    realpathSync(resolve(target, `dist/${entry}/index.js`)),
+  );
+  // The same file must stay private when addressed through its dist path.
+  assert.throws(() => fromApp.resolve(`nextjs-plus/dist/${entry}/index.js`), {
+    code: "ERR_PACKAGE_PATH_NOT_EXPORTED",
+  });
+}
 console.log("Prepared", filename, "for the Next.js app");

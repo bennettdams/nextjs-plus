@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
+    "module": "NodeNext",
     "skipLibCheck": false,
     "noEmit": false,
     "declaration": true,

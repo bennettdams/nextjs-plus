@@ -18,6 +18,10 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./routes": {
+      "types": "./dist/routes/index.d.ts",
+      "default": "./dist/routes/index.js"
+    },
     "./search-params": {
       "types": "./dist/search-params/index.d.ts",
       "default": "./dist/search-params/index.js"
@@ -26,17 +30,17 @@
   "scripts": {
     "build": "tsdown",
     "dev": "tsdown --watch",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen e2e/app && tsc --noEmit",
     "lint": "next typegen e2e/app && eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:unit": "vitest run tests/unit",
-    "test:types": "tsc -p tests/types",
+    "test:types": "tsc -p tests/types && tsc -p tests/types/pages-only",
     "test": "npm run build && npm run typecheck && npm run test:types && npm run test:unit",
     "check:package": "publint --strict && attw --pack --profile esm-only",
     "check": "npm run format:check && npm test && npm run lint && npm run check:package",
     "e2e:prepare": "npm run build && node scripts/prepare-e2e.mjs",
-    "e2e:build": "npm run e2e:prepare && npm run build -w e2e/app",
+    "e2e:build": "npm run e2e:prepare && npm run build -w e2e/app && tsc -p e2e/app --noEmit false --declaration --emitDeclarationOnly --incremental false --outDir .pack/e2e-types",
     "test:e2e": "npm run e2e:build && playwright test --config e2e/playwright.config.ts --project=chromium",
     "test:e2e:all": "npm run e2e:build && playwright test --config e2e/playwright.config.ts",
     "changeset": "changeset",
@@ -44,7 +48,7 @@
     "prepack": "npm run build"
   },
   "peerDependencies": {
-    "next": "^16.0.0",
+    "next": ">=16.0.0 <16.0.11 || ^16.0.12",
     "react": "^19.0.0",
     "zod": "^4.0.0"
   },

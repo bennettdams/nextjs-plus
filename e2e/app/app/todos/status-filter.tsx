@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { z } from "zod";
 import { filters, type Filters } from "./filters";
+import { routes } from "./routes";
 
 export function StatusFilter() {
   const router = useRouter();
@@ -12,9 +13,9 @@ export function StatusFilter() {
 
   function navigate(status: Filters["status"], page: number | null) {
     try {
-      const query = filters.serialize({ ...values, status, page }).toString();
+      const href = routes.todos.href({ ...values, status, page });
       setError("");
-      router.push(query ? `/todos?${query}` : "/todos");
+      router.push(href);
     } catch (error) {
       if (!(error instanceof z.ZodError)) throw error;
       setError(error.issues.map((issue) => issue.message).join(" "));
