@@ -1,0 +1,10 @@
+node_modules
+dist
+.pack
+.next
+playwright-report
+test-results
+package-lock.json
+e2e/app/next-env.d.ts
+features-nextjs-plus.md
+CHANGELOG.md

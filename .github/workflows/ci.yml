@@ -1,0 +1,107 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact package version to publish from main (leave empty to test only)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: Check types and validation against the declared Zod floor
+        run: |
+          npm install --no-save zod@4.0.0
+          npm test
+
+  browser:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - node: 26
+            peers: locked
+          - node: 24
+            peers: latest
+          - node: 22
+            peers: minimum
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - name: Test the oldest supported minor lines with current patches
+        if: matrix.peers == 'minimum'
+        run: npm install --no-save next@16.0 react@19.0 react-dom@19.0 zod@4.0 -w e2e/app
+      - name: Test the latest supported majors
+        if: matrix.peers == 'latest'
+        run: npm install --no-save next@16 react@19 react-dom@19 zod@4 -w e2e/app
+      - name: Run Chromium
+        if: github.event_name == 'pull_request' || matrix.peers != 'locked'
+        run: |
+          npx playwright install --with-deps --only-shell chromium
+          npm run test:e2e
+      - name: Run all engines
+        if: github.event_name != 'pull_request' && matrix.peers == 'locked'
+        run: |
+          npx playwright install --with-deps --only-shell chromium firefox webkit
+          npm run test:e2e:all
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: traces-${{ matrix.node }}
+          path: "**/test-results/**"
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'workflow_dispatch' && inputs.version != '' && matrix.peers == 'locked'
+        with:
+          name: tested-package
+          path: .pack/*.tgz
+          include-hidden-files: true
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.version != ''
+    needs: [checks, browser]
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: tested-package
+      - name: Publish the tested tarball using npm trusted publishing
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          file=(nextjs-plus-*.tgz)
+          test "${#file[@]}" = 1
+          test "${file[0]}" = "nextjs-plus-$VERSION.tgz"
+          npm publish "./${file[0]}" --access public --ignore-scripts
