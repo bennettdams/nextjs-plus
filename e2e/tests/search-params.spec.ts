@@ -102,3 +102,57 @@ test("native GET submission sends one entry per selected label", async ({ page }
   await expect(page.getByRole("listitem")).toHaveCount(2);
   await expect(page.getByText("Page 1")).toBeVisible();
 });
+
+test("an exponent falls back in a URL but fails in a page edit", async ({ page }) => {
+  await page.goto("/todos?page=1e2");
+  const input = page.getByLabel("Go to page");
+  await expect(input).toHaveValue("1");
+  await expect(page.getByText("Page 1", { exact: true })).toBeVisible();
+
+  await page.goto("/todos?page=3&labels=work&labels=home");
+  await input.fill("1e2");
+  await input.press("Enter");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Expected a decimal number");
+  await expect(page).toHaveURL("/todos?page=3&labels=work&labels=home");
+  await expect(input).toHaveValue("1e2");
+  await input.fill("");
+  await input.press("Enter");
+  await expect(page).toHaveURL("/todos?labels=work&labels=home");
+  await expect(input).toHaveValue("1");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+});
+
+test("applying labels preserves submitted order and duplicates", async ({ page }) => {
+  await page.goto("/todos?page=3");
+  // Wait for hydration before adding a duplicate option to React's markup.
+  await page.getByRole("button", { name: "Open" }).click();
+  await expect(page).toHaveURL("/todos?status=open");
+  const select = page.getByLabel("Labels");
+  await select.evaluate((element: HTMLSelectElement) => {
+    element.prepend(new Option("work", "work"));
+    for (const option of element.options) option.selected = true;
+  });
+  await page.getByRole("button", { name: "Apply labels" }).click();
+  await expect(page).toHaveURL("/todos?status=open&labels=work&labels=home&labels=work");
+  await select.selectOption([]);
+  await page.getByRole("button", { name: "Apply labels" }).click();
+  await expect(page).toHaveURL("/todos?status=open");
+});
+
+test("resetting labels clears a rejected selection and its error", async ({ page }) => {
+  await page.goto("/todos?labels=home");
+  await page.getByRole("button", { name: "Open" }).click();
+  await expect(page).toHaveURL("/todos?status=open&labels=home");
+  const select = page.getByLabel("Labels");
+  await select.evaluate((element: HTMLSelectElement) => {
+    element.add(new Option("old", "old", false, true));
+  });
+  await page.getByRole("button", { name: "Apply labels" }).click();
+  const error = page.getByRole("main").getByRole("alert");
+  await expect(error).toHaveText("Choose a valid label.");
+  await expect(page).toHaveURL("/todos?status=open&labels=home");
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await expect(page).toHaveURL("/todos");
+  await expect(select).toHaveValues([]);
+  await expect(error).toHaveCount(0);
+});

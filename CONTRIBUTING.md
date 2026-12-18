@@ -56,13 +56,13 @@ doesn't follow the library's watch output.
 CI tests Chromium on pull requests. Main and manual runs also test Firefox
 and WebKit with the locked versions. The compatibility jobs install peer
 versions in the app workspace for that run only. The checks job also runs
-the library's type and unit tests with Zod 4.0.0 installed at the root.
+the library's type and unit tests with Zod 4.4.0 installed at the root.
 
 | Node.js | Next.js, React and Zod                     | Browsers                                                  |
 | ------- | ------------------------------------------ | --------------------------------------------------------- |
 | 26      | Locked versions                            | Chromium, plus Firefox and WebKit on main and manual runs |
 | 24      | Latest 16.x, 19.x and 4.x                  | Chromium                                                  |
-| 22      | Latest patches of 16.4.x, 19.0.x and 4.0.x | Chromium                                                  |
+| 22      | Latest patches of 16.4.x, 19.0.x and 4.4.x | Chromium                                                  |
 
 The Node.js 22 job uses Next.js 16.4.x so it can run the full browser suite.
 Earlier releases can fail on [a percent sign in a page ID](README.md#22-path-parameters).

@@ -1,23 +1,44 @@
 "use client";
 
+import { parseFormData } from "nextjs-plus/form-data";
 import { defineSearchParams, sp } from "nextjs-plus/search-params";
 import { useSearchParamsState } from "nextjs-plus/search-params/client";
 import { useState } from "react";
-import { z } from "zod";
-import { filters, labels } from "./filters";
+import { filters, labels, labelsSchema, pageSchema, type Filters } from "./filters";
 
 const view = defineSearchParams({ compact: sp.boolean().default(false) });
 
 export function LabelForm() {
   const { values, set } = useSearchParamsState(filters, { history: "push" });
   return (
+    <LabelSelection
+      key={values.labels?.join(",")}
+      values={values}
+      onApply={(labels) => set({ labels, page: null })}
+    />
+  );
+}
+
+function LabelSelection({
+  values,
+  onApply,
+}: {
+  values: Filters;
+  onApply: (labels: Filters["labels"]) => void;
+}) {
+  const [error, setError] = useState("");
+  return (
     <form
       method="get"
-      key={values.labels?.join(",")}
       onSubmit={(event) => {
         event.preventDefault();
-        const selected = new FormData(event.currentTarget).getAll(filters.keys.labels);
-        set({ labels: labels.filter((label) => selected.includes(label)), page: null });
+        const result = parseFormData(labelsSchema, new FormData(event.currentTarget));
+        if (!result.success) {
+          setError("Choose a valid label.");
+          return;
+        }
+        setError("");
+        onApply(result.data.labels);
       }}
     >
       {values.status && <input type="hidden" name={filters.keys.status} value={values.status} />}
@@ -33,6 +54,7 @@ export function LabelForm() {
         </select>
       </label>
       <button>Apply labels</button>
+      {error && <p role="alert">{error}</p>}
     </form>
   );
 }
@@ -110,14 +132,13 @@ function PageForm() {
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        const page = new FormData(event.currentTarget).get(filters.keys.page);
-        try {
-          set({ page: page === "" ? null : Number(page) }, { history: "push" });
-          setError("");
-        } catch (error) {
-          if (!(error instanceof z.ZodError)) throw error;
-          setError(error.issues.map((issue) => issue.message).join(" "));
+        const result = parseFormData(pageSchema, new FormData(event.currentTarget));
+        if (!result.success) {
+          setError(result.error.issues.map((issue) => issue.message).join(" "));
+          return;
         }
+        setError("");
+        set(result.data, { history: "push" });
       }}
     >
       <label>

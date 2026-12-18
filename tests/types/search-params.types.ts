@@ -40,6 +40,29 @@ pagination.serialize({ page: branded });
 // @ts-expect-error Raw numbers have not passed the branded page schema.
 pagination.serialize({ page: 0 });
 
+const sharedPage = z.coerce.number().int().positive();
+const shared = defineSearchParams({
+  page: sp.number(sharedPage).default(1),
+  limit: sp.number(z.coerce.number().brand<"Limit">()).default(10),
+  q: sp.string(z.coerce.string()),
+  done: sp.boolean(z.coerce.boolean()),
+  due: sp.date(z.coerce.date()),
+});
+expectTypeOf<z.input<typeof sharedPage>>().toBeUnknown();
+expectTypeOf(shared.parse({}).page).toEqualTypeOf<number>();
+expectTypeOf(shared.parse({}).limit).toEqualTypeOf<number & z.core.$brand<"Limit">>();
+shared.serialize({ page: 2, limit: shared.defaults.limit });
+// @ts-expect-error The URL helper requires a decoded numeric default.
+sp.number(sharedPage).default("1");
+// @ts-expect-error Writes still require numbers.
+shared.serialize({ page: "2" });
+// @ts-expect-error Writes still require the brand.
+shared.serialize({ limit: 10 });
+// @ts-expect-error This schema explicitly expects text instead of the decoded number.
+sp.number(z.coerce.number<string>());
+// @ts-expect-error An unknown input cannot make a boolean output numeric.
+sp.number(z.coerce.boolean());
+
 expectTypeOf<{ q: null }>().not.toExtend<Filters>();
 // @ts-expect-error Only the declared literal choices are legal.
 params.serialize({ status: "closed" });

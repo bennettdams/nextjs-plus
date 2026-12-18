@@ -85,7 +85,9 @@ export function validate<T extends Value>(schema: z.ZodType<T>, value: unknown) 
 // A Zod transform can change a value on every pass through the URL. Accept
 // direct validators (including built-in normalization) instead of arbitrary pipes.
 const schemaKinds = ["string", "enum", "literal", "number", "boolean", "date"] as const;
-type ScalarSchema<T> = z.ZodType<T, T> & { def: { type: (typeof schemaKinds)[number] } };
+type ScalarSchema<T, Input = T> = z.ZodType<T, Input> & {
+  def: { type: (typeof schemaKinds)[number] };
+};
 
 function checkSchema(schema: z.ZodType) {
   if (!schemaKinds.some((kind) => kind === schema.def.type)) {
@@ -97,6 +99,10 @@ function checkSchema(schema: z.ZodType) {
 
 function scalar<T extends Value>(kind: Kind, base: z.ZodType<T, T>) {
   function create(): Field<T>;
+  // Coercing schemas accept unknown input. The URL decoder still requires a typed default.
+  function create<S extends ScalarSchema<T, unknown>>(
+    schema: unknown extends z.input<S> ? S : never,
+  ): Field<z.output<S>, null, T>;
   function create<S extends ScalarSchema<T>>(schema: S): Field<z.output<S>, null, z.input<S>>;
   function create(schema?: z.ZodType<T, T>): Field<T> {
     if (!schema) return field(kind, base, null);

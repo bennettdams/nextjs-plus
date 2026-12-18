@@ -1,15 +1,9 @@
 import { z } from "zod";
+import { decodeDecimal, decodeTimestamp } from "../decode.js";
 import { validate, type Shape, type Values } from "./fields.js";
 
 export type Source = URLSearchParams | Record<string, string | readonly string[] | undefined>;
 type State = "absent" | "empty" | "invalid" | "valid";
-
-const decimal = /^-?\d+(\.\d+)?$/;
-// Some Zod 4 versions require seconds by default. Accept HH:mm explicitly.
-const timestamp = z.union([
-  z.iso.datetime({ offset: true }),
-  z.iso.datetime({ offset: true, precision: -1 }),
-]);
 
 function decode(kind: Shape[string]["kind"], raw: string[]) {
   const first = raw[0]!;
@@ -19,11 +13,11 @@ function decode(kind: Shape[string]["kind"], raw: string[]) {
     case "string":
       return first;
     case "number":
-      return decimal.test(first) ? Number(first) : NaN;
+      return decodeDecimal(first);
     case "boolean":
       return first === "true" ? true : first === "false" ? false : undefined;
     case "date":
-      return timestamp.safeParse(first).success ? new Date(first) : undefined;
+      return decodeTimestamp(first);
   }
 }
 

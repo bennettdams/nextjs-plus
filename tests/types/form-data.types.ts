@@ -1,0 +1,65 @@
+import { expectTypeOf } from "vitest";
+import { z } from "zod";
+import { formFields, parseFormData } from "nextjs-plus/form-data";
+
+const schema = z.strictObject({
+  labels: z.array(z.enum(["work", "home"])).readonly(),
+  page: z.number().nullable(),
+  done: z.boolean().default(false),
+  attachment: z.file().optional(),
+  author: z.string().brand<"User">(),
+  length: z.string().transform((text) => text.length),
+});
+
+export const fields = formFields(schema);
+expectTypeOf(fields.attachment).toEqualTypeOf<"attachment">();
+// @ts-expect-error Field names are read-only.
+fields.page = "page";
+// @ts-expect-error Undeclared names are not available.
+void fields.name;
+
+declare const data: FormData;
+const indexed = z.object({ 0: z.number(), $ACTION_1: z.string().optional() });
+const indexedFields = formFields(indexed);
+expectTypeOf(indexedFields[0]).toEqualTypeOf<"0">();
+parseFormData(indexed, data, { nativeNumbers: [indexedFields[0]] });
+// @ts-expect-error Framework metadata cannot name a form control.
+void indexedFields.$ACTION_1;
+
+export const result = parseFormData(schema, data, {
+  extra: { author: "me", length: "abc" },
+  locale: "de-DE",
+  nativeNumbers: ["page"],
+});
+if (result.success) {
+  expectTypeOf(result.data).toEqualTypeOf<z.output<typeof schema>>();
+  expectTypeOf(result.data.labels).toEqualTypeOf<readonly ("work" | "home")[]>();
+  expectTypeOf(result.data.done).toEqualTypeOf<boolean>();
+  expectTypeOf(result.data.length).toEqualTypeOf<number>();
+  expectTypeOf(result.data.page).toEqualTypeOf<number | null>();
+} else {
+  expectTypeOf(result.error).toEqualTypeOf<z.ZodError<z.output<typeof schema>>>();
+}
+// @ts-expect-error Check success before accessing values.
+void result.data.page;
+// @ts-expect-error Extras must match the input side of a pipe.
+parseFormData(schema, data, { extra: { length: 5 } });
+// @ts-expect-error Extras must be declared.
+parseFormData(schema, data, { extra: { admin: true } });
+// @ts-expect-error Misspelled field.
+parseFormData(schema, data, { nativeNumbers: ["pages"] });
+// @ts-expect-error The transform reads text even though it returns a number.
+parseFormData(schema, data, { nativeNumbers: ["length"] });
+// @ts-expect-error The array contains strings.
+parseFormData(schema, data, { nativeNumbers: ["labels"] });
+const estimate = z.object({
+  amounts: z.array(z.number().nullable()).readonly().optional(),
+  cost: z.number().transform(String),
+  priority: z.literal(1).default(1),
+  quantity: z.coerce.number(),
+});
+parseFormData(estimate, data, { nativeNumbers: ["amounts", "cost", "priority", "quantity"] });
+// @ts-expect-error A form requires a Zod object.
+formFields(z.string());
+// @ts-expect-error URLSearchParams is not FormData.
+parseFormData(schema, new URLSearchParams());

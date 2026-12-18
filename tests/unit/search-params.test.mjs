@@ -87,6 +87,20 @@ test("distinguishes missing values from malformed ones in strict mode", async ()
   assert.equal((await params.parse({ overdue: "true" })).overdue, true);
 });
 
+test("coercing schemas validate decoded values and keep strict URL and write rules", () => {
+  const page = z.coerce.number().int().positive();
+  const filters = defineSearchParams({
+    page: sp.number(page).default(1),
+    done: sp.boolean(z.coerce.boolean()),
+  });
+  assert.deepEqual(filters.parse({ page: "2", done: "false" }), { page: 2, done: false });
+  assert.equal(filters.serialize({ page: 2 }).toString(), "page=2");
+  assert.equal(filters.parse({ page: "1e2" }).page, 1);
+  assert.throws(() => filters.parse({ page: "0" }, { onInvalid: "throw" }), z.ZodError);
+  assert.throws(() => sp.number(page).default("1"), z.ZodError);
+  assert.throws(() => filters.serialize({ page: "2" }), z.ZodError);
+});
+
 test("accepts finite decimals and writes them without exponents", async () => {
   const numbers = defineSearchParams({ n: sp.number() });
   for (const n of ["1e2", "0x10", "+1", " ", " 1", "1.", ".5", "Infinity", "9".repeat(400)]) {

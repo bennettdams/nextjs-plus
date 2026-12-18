@@ -2,6 +2,7 @@ import { defineConfig } from "tsdown";
 
 export default defineConfig({
   entry: {
+    "form-data/index": "src/form-data/index.ts",
     "routes/index": "src/routes/index.ts",
     "search-params/index": "src/search-params/index.ts",
     "search-params/client/index": "src/search-params/client/index.ts",
