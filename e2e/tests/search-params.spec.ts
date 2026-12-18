@@ -156,3 +156,21 @@ test("resetting labels clears a rejected selection and its error", async ({ page
   await expect(select).toHaveValues([]);
   await expect(error).toHaveCount(0);
 });
+
+test("reset clears unsubmitted edits even when the URL already has the defaults", async ({
+  page,
+}) => {
+  await page.goto("/todos");
+  const labels = page.getByLabel("Labels");
+  await labels.selectOption("work");
+  const input = page.getByLabel("Go to page");
+  await input.fill("0");
+  await input.press("Enter");
+  const error = page.getByRole("main").getByRole("alert");
+  await expect(error).toBeVisible();
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await expect(labels).toHaveValues([]);
+  await expect(input).toHaveValue("1");
+  await expect(error).toHaveCount(0);
+  await expect(page).toHaveURL("/todos");
+});

@@ -1,15 +1,14 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { examples, getWorkspace } from "../workspace/store";
 import { routes } from "./routes";
-import { LabelForm, StatusFilter } from "./status-filter";
-
-const todos = [
-  { title: "Buy milk", status: "open", label: "home" },
-  { title: "Water the plants", status: "done", label: "work" },
-] as const;
+import { StatusFilter } from "./status-filter";
+import { TodoButtons, TodoList } from "./todo-buttons";
 
 async function Results(props: PageProps<"/todos">) {
   const values = await routes.todos.parseSearchParams(props, { onInvalid: "fallback" });
+  const workspace = await getWorkspace();
+  const todos = workspace?.todos ?? examples;
   const visible = todos.filter(
     (todo) =>
       (!values.q || todo.title.toLowerCase().includes(values.q.toLowerCase())) &&
@@ -19,16 +18,20 @@ async function Results(props: PageProps<"/todos">) {
 
   return (
     <>
-      <StatusFilter />
-      <p>Page {values.page}</p>
-      <LabelForm />
-      <ul>
+      {workspace ? <p>{workspace.name}</p> : <Link href="/workspace">New workspace</Link>}
+      <StatusFilter>
+        <p>Page {values.page}</p>
+      </StatusFilter>
+      <TodoList>
         {visible.map((todo) => (
           <li key={todo.title}>
             <Link href={routes.todo.href({ todoId: todo.title }, values)}>{todo.title}</Link>
+            {"id" in todo && (
+              <TodoButtons id={todo.id} title={todo.title} done={todo.status === "done"} />
+            )}
           </li>
         ))}
-      </ul>
+      </TodoList>
     </>
   );
 }

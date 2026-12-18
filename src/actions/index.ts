@@ -1,0 +1,56 @@
+import "server-only";
+import type { z } from "zod";
+
+type Issue = {
+  readonly path: readonly (string | number)[];
+  readonly message: string;
+};
+
+type Failure = {
+  readonly status: "error";
+  readonly issues: readonly [Issue, ...Issue[]];
+};
+
+export function ok<T>(data: T) {
+  return { status: "success" as const, data };
+}
+
+function issue(path: PropertyKey[], message: unknown): Issue {
+  if (typeof message !== "string" || !message.trim()) {
+    throw new TypeError("Expected a nonempty action error message");
+  }
+  // An unsupported path cannot identify a control. Show its message at the root.
+  const valid = path.every(
+    (part): part is string | number => typeof part === "string" || Number.isSafeInteger(part),
+  );
+  return { path: valid ? [...path] : [], message };
+}
+
+function failure([first, ...rest]: Issue[]): Failure {
+  if (!first) throw new TypeError("Expected at least one action error");
+  return { status: "error", issues: [first, ...rest] };
+}
+
+function root(message: string): Failure {
+  return failure([issue([], message)]);
+}
+
+function fields(
+  errors: Record<string, readonly string[]>,
+  rootErrors: readonly string[] = [],
+): Failure {
+  const issues: Issue[] = [];
+  function append(path: string[], messages: readonly string[]) {
+    if (!Array.isArray(messages)) throw new TypeError("Expected an array of action errors");
+    for (const message of messages) issues.push(issue(path, message));
+  }
+  for (const [name, messages] of Object.entries(errors)) append([name], messages);
+  append([], rootErrors);
+  return failure(issues);
+}
+
+function fromSchema(error: z.ZodError): Failure {
+  return failure(error.issues.map(({ path, message }) => issue(path, message)));
+}
+
+export const fail = { root, fields, fromSchema };

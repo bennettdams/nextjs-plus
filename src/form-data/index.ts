@@ -29,19 +29,24 @@ export function formFields<S extends z.ZodObject>(schema: S): Names<S> {
 
 // Follow the same wrappers as describeField. A pipe's output can differ from
 // its input, and a coercing number schema accepts unknown input.
-type FieldValue<T> = T extends {
-  _zod: { def: { innerType: infer U } | { element: infer U } | { in: infer U } };
+type Wrapper = "optional" | "nullable" | "default" | "prefault" | "readonly" | "nonoptional";
+type Unwrap<T> = T extends {
+  _zod: { def: { type: Wrapper; innerType: infer U } | { type: "pipe"; in: infer U } };
 }
-  ? FieldValue<U>
-  : z.output<T>;
+  ? Unwrap<U>
+  : T;
+type Scalar<T> = Unwrap<T> extends z.core.$ZodArray<infer U> ? Unwrap<U> : Unwrap<T>;
+type Numeric = z.core.$ZodType<number> & { _zod: { def: { type: "number" | "literal" | "enum" } } };
 type NumberKey<S extends z.ZodObject> = {
-  [K in FormKey<S>]: FieldValue<S["shape"][K]> extends number ? `${K}` : never;
+  [K in FormKey<S>]: Scalar<S["shape"][K]> extends Numeric ? `${K}` : never;
 }[FormKey<S>];
 
 type Options<S extends z.ZodObject> = {
   locale?: string;
   nativeNumbers?: readonly NumberKey<S>[];
-  extra?: Partial<z.input<S>>;
+  extra?: [FormKey<S>] extends [never]
+    ? Record<string, never>
+    : Partial<Pick<z.input<S>, FormKey<S> & keyof z.input<S>>>;
 };
 
 function decode(
@@ -56,7 +61,11 @@ function decode(
   }
   if (field.kind === "string") return value;
   if (field.kind === "file") return invalid("Expected a file");
-  if (value === "") return field.nullable ? null : undefined;
+  if (value === "") {
+    if (field.nullable) return null;
+    if (field.rejectBlank) return invalid("Expected on, true, or false");
+    return undefined;
+  }
 
   switch (field.kind) {
     case "number": {
@@ -95,18 +104,22 @@ export function parseFormData<S extends z.ZodObject>(
   }
   const issues: z.core.$ZodIssue[] = [];
   function invalid(path: (string | number)[], message: string) {
-    // Zod 4.0 requires the input property. Never include a submitted value.
-    issues.push({ code: "custom", path, message, input: undefined });
+    issues.push({ code: "custom", path, message });
   }
 
   const input: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
-  const extra = options.extra ?? {};
-  for (const [key, value] of Object.entries(extra)) {
-    if (!Object.hasOwn(shape, key) || key.startsWith("$ACTION_")) {
-      throw new TypeError(`Unknown extra field "${key}"`);
+  const extra: Record<string, unknown> = options.extra ?? {};
+  // Inherited getters can otherwise silently leave a trusted field open to form input.
+  const prototype: unknown = Object.getPrototypeOf(extra);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new TypeError("Expected a plain object for extra");
+  }
+  for (const key of Reflect.ownKeys(extra)) {
+    if (typeof key !== "string" || !Object.hasOwn(shape, key) || key.startsWith("$ACTION_")) {
+      throw new TypeError(`Unknown extra field "${String(key)}"`);
     }
     if (form.has(key)) invalid([key], "Field supplied twice");
-    input[key] = value;
+    input[key] = extra[key];
   }
 
   for (const key of keys) {

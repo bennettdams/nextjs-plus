@@ -1,13 +1,14 @@
 import { z } from "zod";
 
 type Kind = "string" | "number" | "boolean" | "date" | "file";
-export type Field = { kind: Kind; nullable: boolean; multiple: boolean };
+export type Field = { kind: Kind; nullable: boolean; multiple: boolean; rejectBlank?: boolean };
 
 // Inspect the input side only. Calling parse to probe a wrapper would also
 // run user defaults, refinements and transforms before validating the form.
 export function describeField(schema: z.core.$ZodType, name: string): Field {
   let nullable = false;
   let multiple = false;
+  let requiredItem = false;
   for (;;) {
     const def = (schema as z.core.$ZodTypes)._zod.def;
     switch (def.type) {
@@ -30,10 +31,13 @@ export function describeField(schema: z.core.$ZodType, name: string): Field {
         multiple = true;
         nullable = false;
         schema = def.element;
+        requiredItem = schema._zod.optin === undefined;
         continue;
+      case "boolean":
+        // An array slot reaches z.coerce.boolean() as undefined, which becomes false.
+        return { kind: def.type, nullable, multiple, rejectBlank: requiredItem && !!def.coerce };
       case "string":
       case "number":
-      case "boolean":
       case "date":
       case "file":
         return { kind: def.type, nullable, multiple };

@@ -125,6 +125,26 @@ test("checkboxes support explicit true and false, omitted patch fields stay abse
   }
 });
 
+test("blank required boolean items cannot turn into false through coercion", () => {
+  const flag = z.coerce.boolean();
+  const schema = z.object({ flags: z.array(flag).optional() });
+  assert.deepEqual(paths(schema, { flags: ["on", ""] }), [["flags", 1]]);
+  assert.deepEqual(read(schema, { flags: ["on", "false"] }), { flags: [true, false] });
+  const strict = z.object({ flags: z.array(z.boolean("Choose yes or no.")) });
+  const result = parseFormData(strict, form({ flags: "" }));
+  assert.equal(result.error.issues[0].message, "Choose yes or no.");
+  for (const [item, expected] of [
+    [flag.nullable(), null],
+    [flag.optional(), undefined],
+    [flag.default(true), true],
+    [flag.prefault(true), true],
+  ]) {
+    assert.deepEqual(read(z.object({ flags: z.array(item) }), { flags: "" }), {
+      flags: [expected],
+    });
+  }
+});
+
 test("decimal grammar stays strict for defaulted, optional and localized numbers", () => {
   const schema = z.object({ price: z.number().default(1), hours: z.number().optional() });
   for (const price of ["1e2", "+1", " 1", "1 ", "0x10", ".1", "1.", "2,7", "9".repeat(310)]) {
@@ -219,6 +239,23 @@ test("trusted inputs are validated and collisions fail even for empty or repeate
   ]);
   assert.deepEqual(paths(schema, { author: ["42", "7"] }, options), [["author"]]);
   assert.throws(() => read(schema, {}, { extra: { role: "admin" } }), /role/);
+});
+
+test("trusted fields cannot disappear during property enumeration", () => {
+  const schema = z.object({ author: z.string() });
+  const hidden = Object.defineProperty({}, "author", { value: "trusted" });
+  assert.deepEqual(read(schema, {}, { extra: hidden }), { author: "trusted" });
+  assert.deepEqual(paths(schema, { author: "submitted" }, { extra: hidden }), [["author"]]);
+  class Session {
+    get author() {
+      return "trusted";
+    }
+  }
+  for (const extra of [new Session(), { [Symbol("author")]: "trusted" }]) {
+    assert.throws(() => read(schema, { author: "submitted" }, { extra }), TypeError);
+  }
+  const record = Object.assign(Object.create(null), { author: "trusted" });
+  assert.deepEqual(read(schema, {}, { extra: record }), { author: "trusted" });
 });
 
 test("pipes decode their input once and leave the submitted display text untouched", () => {

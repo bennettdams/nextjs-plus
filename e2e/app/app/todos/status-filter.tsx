@@ -3,21 +3,10 @@
 import { parseFormData } from "nextjs-plus/form-data";
 import { defineSearchParams, sp } from "nextjs-plus/search-params";
 import { useSearchParamsState } from "nextjs-plus/search-params/client";
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { filters, labels, labelsSchema, pageSchema, type Filters } from "./filters";
 
 const view = defineSearchParams({ compact: sp.boolean().default(false) });
-
-export function LabelForm() {
-  const { values, set } = useSearchParamsState(filters, { history: "push" });
-  return (
-    <LabelSelection
-      key={values.labels?.join(",")}
-      values={values}
-      onApply={(labels) => set({ labels, page: null })}
-    />
-  );
-}
 
 function LabelSelection({
   values,
@@ -59,9 +48,11 @@ function LabelSelection({
   );
 }
 
-export function StatusFilter() {
+export function StatusFilter({ children }: { children: ReactNode }) {
   const { values, set, reset, isPending } = useSearchParamsState(filters, { history: "push" });
   const display = useSearchParamsState(view, { navigation: "shallow" });
+  // Reset must also discard drafts when no URL value changes.
+  const [resetCount, setResetCount] = useState(0);
   return (
     <>
       <nav aria-label="Filter todos" aria-busy={isPending}>
@@ -83,7 +74,14 @@ export function StatusFilter() {
         >
           Done
         </button>
-        <button onClick={() => reset()}>Reset filters</button>
+        <button
+          onClick={() => {
+            setResetCount((count) => count + 1);
+            reset();
+          }}
+        >
+          Reset filters
+        </button>
         <button
           aria-pressed={display.values.compact}
           onClick={() =>
@@ -96,7 +94,15 @@ export function StatusFilter() {
         </button>
       </nav>
       {!display.values.compact && <Search />}
-      <PageForm key={JSON.stringify(values)} />
+      <Fragment key={resetCount}>
+        <PageForm key={JSON.stringify(values)} />
+        {children}
+        <LabelSelection
+          key={values.labels?.join(",")}
+          values={values}
+          onApply={(labels) => set({ labels, page: null })}
+        />
+      </Fragment>
     </>
   );
 }

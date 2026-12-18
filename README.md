@@ -1,13 +1,15 @@
 # nextjs-plus
 
-Use the same Zod fields to read URL filters, build typed links, and validate forms in the Next.js App Router.
+Use the same Zod fields to read URL filters, build typed links, validate forms, and report Server Action errors in the Next.js App Router.
 Each helper works on its own.
 
 ## TL;DR
 
 1. **[Search params](#1-search-params)**
 
-   Parse the todo list's page number and repeated labels on the server or client.
+   Define query parameters once so the server and client parse them the same way.
+
+   `filters.parse` converts `"2"` to the number `2` and keeps both labels.
 
    ```ts
    const page = z.coerce.number().int().positive();
@@ -18,7 +20,9 @@ Each helper works on its own.
 
 2. **[Typed routes](#2-typed-routes)**
 
-   Build a type-safe link to a todo that keeps the current filters.
+   Catch invalid route paths and parameters at compile time with the route types Next.js generates.
+
+   `todo.href` builds a link to todo 42 that keeps the current page and labels.
 
    ```ts
    const todo = route("/todos/[todoId]", { search: filters });
@@ -27,7 +31,9 @@ Each helper works on its own.
 
 3. **[Client URL state](#3-client-url-state)**
 
-   Update the URL and show the new selection while the server loads the filtered todos.
+   Show changes to URL filters in your controls before the server responds.
+
+   `showHome` selects the `home` label and resets the page to 1.
 
    ```ts
    const { set } = useSearchParamsState(filters);
@@ -36,12 +42,41 @@ Each helper works on its own.
 
 4. **[Form data](#4-form-data)**
 
-   Parse localized numbers, keep repeated labels, and reject duplicate page numbers with the same Zod fields.
+   Use Zod keys as stable form field names and validate `FormData` without losing repeated values.
+
+   `parseFormData` keeps repeated labels and rejects duplicate page numbers.
 
    ```ts
    const schema = z.object({ page: page.nullable(), labels: z.array(label).default([]) });
    const result = parseFormData(schema, formData);
    if (result.success) set(result.data);
+   ```
+
+5. **[Action results](#5-action-results)**
+
+   Return typed Server Action results so your UI can match errors to form fields.
+
+   The action returns the saved intent or Zod messages with their field paths.
+
+   ```ts
+   const result = parseFormData(changeSchema, formData, { extra: { authorId: workspace.userId } });
+   if (!result.success) return fail.fromSchema(result.error);
+   // Check ownership and save the change.
+   return ok({ intent: result.data.intent });
+   ```
+
+6. **[Action callbacks](#6-action-callbacks)**
+
+   Run a callback once per action result, even if the form disappears.
+
+   `save` shows "Completed" or "Deleted" on success and clears the notice on error.
+
+   ```ts
+   const save = withCallbacks(changeTodo, {
+     onSuccess: ({ intent }) => notify(intent === "complete" ? "Completed" : "Deleted"),
+     onError: () => notify(""),
+   });
+   const [result, action, pending] = useActionState(save, null);
    ```
 
 ## Requirements
@@ -128,6 +163,7 @@ Unions, pipes, transforms, and async refinements are unsupported.
 - Timestamps accept `Z` or a numeric offset. Seconds are optional. In a URL, encode the `+` in `+01:00` as `%2B`.
 - Defaults, reads, and writes use the same schema. The schema must accept its own output unchanged. Use `z.string().trim().min(2)` to check the length after trimming.
 - Scalar schemas support strings, numbers, booleans, dates, enums, and literals. TypeScript preserves brands and literal types.
+- `sp.number` converts text to a JavaScript number before validation. Use `sp.string` for exact digits, including large IDs.
 
 </details>
 
@@ -318,12 +354,26 @@ Use a flat Zod object with synchronous fields. Unsupported fields such as unions
 
 ### 4.2 Field rules
 
+Use a stable schema key for the HTML `name` attribute. Keep the visible label separate so you can translate it or split it across lines.
+
+<!-- prettier-ignore -->
+```tsx
+const fields = formFields(z.object({ deliveryInstructions: z.string().optional() }));
+
+<label>
+	Delivery instructions
+	<textarea name={fields.deliveryInstructions} />
+</label>
+```
+
+Avoid line breaks and percent escapes such as `%22` in field names. A multipart submission can change those characters, so the server may treat an optional field as missing. Users can still enter multiple lines in the text area.
+
 | Input           | Result                                                                                                             |
 | --------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Missing control | Zod applies the field's optional or default rules.                                                                 |
 | Empty text      | Strings keep `""`. A blank number, date, or boolean becomes `null` if nullable. Otherwise the scalar stays absent. |
 | Repeated name   | Arrays keep every value in order. A repeated scalar fails, even if the values match.                               |
-| Checkbox        | `on` and `true` mean true. `false` means false. An unchecked box submits no value.                                 |
+| Checkbox        | `on` and `true` mean true. `false` means false. Unchecked boxes submit nothing. Blank required array items fail.   |
 | Number          | Uses the [URL decimal format](#13-field-types) unless you set `locale`.                                            |
 | Date            | `z.iso.date()` keeps calendar dates as text. `z.date()` requires a timestamp with a time zone.                     |
 | File            | `z.file()` keeps named files, even empty ones. An unnamed empty file counts as missing.                            |
@@ -343,9 +393,133 @@ Use a flat Zod object with synchronous fields. Unsupported fields such as unions
 - The parser decodes values before Zod runs, including `z.coerce` fields. For pipes, the input schema determines how to decode the field. Enum choices must share one type.
 - Decoding errors return a `ZodError`. If decoding succeeds, the parser calls `schema.safeParse` once.
 - Localized numbers require digits 0 through 9 and valid grouping. Negative numbers accept `-` or the locale's negative prefix.
+- Numeric fields use JavaScript numbers. For example, `"9007199254740993"` rounds to `9007199254740992` before Zod runs. Use `z.string()` to validate exact digits.
 - Unknown keys in `extra` or `nativeNumbers` throw a `TypeError`. Each field in `nativeNumbers` must accept a number or an array of numbers.
+- Pass `extra` as a plain object with its own string keys. For a session object, pass `{ authorId: session.userId }`. The parser rejects class instances and symbol keys.
 
 </details>
+
+## 5. Action results
+
+Import `ok` and `fail` from `nextjs-plus/actions` on the server.
+The [todo buttons](e2e/app/app/todos/todo-buttons.tsx) use React's `useActionState` to read the result of the [Server Action](e2e/app/app/todos/actions.ts).
+
+<!-- prettier-ignore -->
+```ts
+// app/todos/actions.ts
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { fail, ok } from "nextjs-plus/actions";
+import { parseFormData } from "nextjs-plus/form-data";
+import { z } from "zod";
+import { getWorkspace } from "../workspace/store";
+
+const changeSchema = z.object({
+	todoId: z.uuid(),
+	authorId: z.uuid(),
+	intent: z.enum(["complete", "delete"]),
+});
+
+export async function changeTodo(_previous: unknown, form: FormData) {
+	const workspace = await getWorkspace();
+	if (!workspace) return fail.root("Open a workspace first.");
+	if (!(form instanceof FormData)) return fail.root("Invalid submission.");
+
+	const result = parseFormData(changeSchema, form, { extra: { authorId: workspace.userId } });
+	if (!result.success) return fail.fromSchema(result.error);
+
+	const { todoId, authorId, intent } = result.data;
+	const todo = workspace.todos.find((item) => item.id === todoId && item.authorId === authorId);
+	if (!todo) return fail.root("Todo unavailable.");
+
+	if (intent === "complete") {
+		todo.status = "done";
+	} else {
+		workspace.todos = workspace.todos.filter((item) => item !== todo);
+	}
+	revalidatePath("/todos");
+	return ok({ intent });
+}
+```
+
+### 5.1 Success and failure
+
+Check `result.status` before reading the result.
+On `"success"`, `result.data` has the type you passed to `ok`.
+On `"error"`, `result.issues` contains at least one `{ path, message }` pair.
+
+| Call                                                    | Result                                                                                                            |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `ok({ intent })`                                        | Returns the submitted intent in `data.intent`.                                                                    |
+| `fail.root("Todo unavailable.")`                        | Returns a message with an empty path.                                                                             |
+| `fail.fields({ title: ["Too short", "Already used"] })` | Returns two messages at `["title"]`. Pass an array of root messages as the second argument to include both kinds. |
+| `fail.fromSchema(error)`                                | Copies Zod messages and paths in order, including nested paths such as `["items", 2, "name"]`.                    |
+
+An empty failure or a blank message throws a `TypeError`.
+Show issues that have no matching control in a form summary. Paths with symbols or unsafe numbers become root errors.
+
+### 5.2 What reaches the client
+
+Return only data and messages the viewer can see. `fail.fromSchema` drops raw issue inputs but keeps message text.
+Let unexpected errors and redirects propagate.
+
+The [workspace form](e2e/app/app/workspace/page.tsx) works before hydration and with JavaScript disabled.
+After a failed submission, its [action](e2e/app/app/workspace/actions.ts) returns only the original name alongside the failure.
+The result helpers never copy form entries automatically.
+
+## 6. Action callbacks
+
+Use `withCallbacks(action, callbacks)` in a Client Component for one-time work such as closing a dialog or showing a notice.
+For inline errors and pending indicators, render the state that [`useActionState`](https://react.dev/reference/react/useActionState) returns.
+
+<!-- prettier-ignore -->
+```tsx
+// app/todos/delete-button.tsx
+"use client";
+
+import { withCallbacks } from "nextjs-plus/actions/client";
+import { useActionState } from "react";
+import { changeTodo } from "./actions";
+
+export function DeleteButton({ id, notify }: { id: string; notify: (text: string) => void }) {
+	const [result, action, pending] = useActionState(
+		withCallbacks(changeTodo, {
+			onSuccess: () => notify("Todo deleted"),
+			onError: () => notify(""),
+		}),
+		null,
+	);
+
+	return (
+		<form action={action}>
+			<input type="hidden" name="todoId" value={id} />
+			<button name="intent" value="delete" disabled={pending}>Delete</button>
+			{result?.status === "error" && <p role="alert">{result.issues[0].message}</p>}
+		</form>
+	);
+}
+```
+
+### 6.1 Callback timing
+
+Wrap the async action you pass to React. You can also call the wrapped function directly.
+It forwards every argument, awaits the matching callback, and returns the original result.
+
+| Action outcome                                   | Callback                                                         |
+| ------------------------------------------------ | ---------------------------------------------------------------- |
+| `ok(data)`                                       | `onSuccess(data)` receives the inferred payload.                 |
+| `fail.root`, `fail.fields`, or `fail.fromSchema` | `onError(result)` receives the full failure, including `issues`. |
+| Throw or rejection                               | The error propagates. Neither callback runs.                     |
+
+Each callback is optional. Two identical submissions each trigger their own callback. Rerenders trigger none.
+If a callback throws or rejects, the wrapped action rejects even if the server already saved the change.
+
+### 6.2 Native submission
+
+The [todo buttons](e2e/app/app/todos/todo-buttons.tsx) use callbacks to update a notice outside the row.
+The wrapper runs in the browser and needs JavaScript.
+For [submission before hydration or without JavaScript](https://react.dev/reference/react-dom/components/form#handling-form-submission-with-a-server-function), pass the Server Action directly to `useActionState`, as the [workspace form](e2e/app/app/workspace/page.tsx) does.
 
 ## Development
 
@@ -361,6 +535,9 @@ Open the [filtered list](http://localhost:3000/todos?status=open&page=2&labels=h
 Select **Done** to switch from **Buy milk** on page 2 to **Water the plants** on page 1.
 The URL keeps both labels.
 
+Choose **New workspace** to try **Complete** and **Delete** on a private copy of the list.
+The example keeps each workspace in server memory for one hour or until the server restarts.
+
 After library changes, run `npm run e2e:prepare` again to refresh the packed copy.
 The [contributor guide](CONTRIBUTING.md) covers tests, supported versions, and releases.
 
@@ -369,7 +546,6 @@ The [contributor guide](CONTRIBUTING.md) covers tests, supported versions, and r
 | Planned API                  | Purpose                                                                    |
 | ---------------------------- | -------------------------------------------------------------------------- |
 | Cache tags and gated queries | Invalidate related data and check access on every read.                    |
-| Server Actions               | Handle typed results and errors consistently across forms and buttons.     |
 | Forms                        | Share validation with the server and keep edits after a failed submission. |
 | Pagination                   | Calculate offsets and handle pages that disappear after a deletion.        |
 | Drizzle and Postgres         | Map constraint violations to field errors.                                 |

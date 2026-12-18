@@ -23,6 +23,13 @@ const indexed = z.object({ 0: z.number(), $ACTION_1: z.string().optional() });
 const indexedFields = formFields(indexed);
 expectTypeOf(indexedFields[0]).toEqualTypeOf<"0">();
 parseFormData(indexed, data, { nativeNumbers: [indexedFields[0]] });
+parseFormData(indexed, data, { extra: { 0: 1 } });
+// @ts-expect-error Framework metadata cannot be supplied as a trusted value.
+parseFormData(indexed, data, { extra: { $ACTION_1: "ignored" } });
+// @ts-expect-error Loose objects still require declared extra fields.
+parseFormData(z.looseObject({ id: z.string() }), data, { extra: { admin: true } });
+// @ts-expect-error An empty object has no declared fields.
+parseFormData(z.object({}), data, { extra: { admin: true } });
 // @ts-expect-error Framework metadata cannot name a form control.
 void indexedFields.$ACTION_1;
 
@@ -59,6 +66,17 @@ const estimate = z.object({
   quantity: z.coerce.number(),
 });
 parseFormData(estimate, data, { nativeNumbers: ["amounts", "cost", "priority", "quantity"] });
+const unsupported = z.object({
+  nested: z.array(z.array(z.number())),
+  choice: z.union([z.literal(1), z.literal(2)]),
+  fallback: z.number().catch(1),
+});
+// @ts-expect-error Nested arrays cannot be decoded from repeated fields.
+parseFormData(unsupported, data, { nativeNumbers: ["nested"] });
+// @ts-expect-error Numeric unions are unsupported.
+parseFormData(unsupported, data, { nativeNumbers: ["choice"] });
+// @ts-expect-error A catch wrapper has no supported decoder.
+parseFormData(unsupported, data, { nativeNumbers: ["fallback"] });
 // @ts-expect-error A form requires a Zod object.
 formFields(z.string());
 // @ts-expect-error URLSearchParams is not FormData.

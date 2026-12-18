@@ -18,6 +18,14 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./actions": {
+      "types": "./dist/actions/index.d.ts",
+      "default": "./dist/actions/index.js"
+    },
+    "./actions/client": {
+      "types": "./dist/actions/client/index.d.ts",
+      "default": "./dist/actions/client/index.js"
+    },
     "./form-data": {
       "types": "./dist/form-data/index.d.ts",
       "default": "./dist/form-data/index.js"
@@ -83,5 +91,8 @@
     ".",
     "e2e/app"
   ],
-  "packageManager": "npm@11.20.0"
+  "packageManager": "npm@11.20.0",
+  "dependencies": {
+    "server-only": "^0.0.1"
+  }
 }
