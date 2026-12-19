@@ -1,79 +1,111 @@
 # nextjs-plus
 
-Use the same Zod fields to read URL filters, build typed links, validate forms, and report Server Action errors in the Next.js App Router.
-Typed cache tags let you refresh the views affected by a write. Each helper works on its own.
+Type-safe helpers for everyday Next.js App Router tasks: URL filters, links, forms, Server Actions, and cache tags.
+
+Define your fields once with Zod and reuse them on the server, on the client, and in the URL.
+You skip the hand-written parsing, validation, and error mapping between those layers.
+Each helper works on its own, so you can adopt one at a time.
 
 ## TL;DR
 
-1. **[Search params](#1-search-params)**
+📦 marks nextjs-plus code. 💡 marks code you write yourself.
 
-   Define query parameters once so the server and client parse them the same way.
+1. **[Search params](#1-search-params)** · `nextjs-plus/search-params`
 
-   `filters.parse` converts `"2"` to the number `2` and keeps both labels.
+   📦 Declare each query parameter once with Zod, so Server and Client Components read the URL into the same typed values with defaults for missing or invalid input.
+
+   💡 **Example:** Read `?page=2&labels=home&labels=work` as the number `2` and a list of two labels.
 
    ```ts
+   // 💡 Bring your own schemas
    const page = z.coerce.number().int().positive();
    const label = z.enum(["home", "work"]);
+
+   // 📦 Describe the query once, then read it
    const filters = defineSearchParams({ page: sp.number(page).default(1), labels: sp.list(label) });
    const values = filters.parse({ page: "2", labels: ["home", "work"] });
+   // Result: { page: 2, labels: ["home", "work"] }
    ```
 
-2. **[Typed routes](#2-typed-routes)**
+2. **[Typed routes](#2-typed-routes)** · `nextjs-plus/routes`
 
-   Catch invalid route paths and parameters at compile time with the route types Next.js generates.
+   📦 Build links from the route types Next.js generates, so TypeScript flags a mistyped path or a missing parameter before it becomes a broken link.
 
-   `todo.href` builds a link to todo 42 that keeps the current page and labels.
+   💡 **Example:** Link to todo 42 and keep the filters from example 1.
 
    ```ts
+   // 📦 TypeScript rejects paths that don't exist in your app
    const todo = route("/todos/[todoId]", { search: filters });
-   todo.href({ todoId: 42 }, values); // "/todos/42?page=2&labels=home&labels=work"
+   const href = todo.href({ todoId: 42 }, values);
+   // Result: "/todos/42?page=2&labels=home&labels=work"
    ```
 
-3. **[Client URL state](#3-client-url-state)**
+3. **[Client URL state](#3-client-url-state)** · `nextjs-plus/search-params/client`
 
-   Show changes to URL filters in your controls before the server responds.
+   📦 Update URL filters from Client Components with typed values, so your controls show the change immediately while the server renders the new results.
 
-   `showHome` selects the `home` label and resets the page to 1.
+   💡 **Example:** Select the `home` label, reset the page to 1, and add a browser history entry.
 
    ```ts
+   // 📦 In a Client Component
    const { set } = useSearchParamsState(filters);
-   const showHome = () => set({ labels: ["home"], page: null }, { history: "push" });
+
+   // 💡 Bring your own event handler. `null` resets `page` to its default.
+   function showHome() {
+     set({ labels: ["home"], page: null }, { history: "push" });
+   }
+   // Result: The URL becomes "?labels=home". Back restores the old filters.
    ```
 
-4. **[Form data](#4-form-data)**
+4. **[Form data](#4-form-data)** · `nextjs-plus/form-data`
 
-   Use Zod keys as stable form field names and validate `FormData` without losing repeated values.
+   📦 Check `FormData` against a Zod schema without losing repeated values, such as a group of checkboxes.
 
-   `parseFormData` keeps repeated labels and rejects duplicate page numbers.
+   💡 **Example:** Keep every checked label and pass the valid filters to `set` from example 3.
 
    ```ts
+   // 💡 Bring your own schema, reusing `page` and `label` from example 1
    const schema = z.object({ page: page.nullable(), labels: z.array(label).default([]) });
+
+   // 📦 Read every value for each field
    const result = parseFormData(schema, formData);
+   // Result for "page=&labels=home&labels=work": { page: null, labels: ["home", "work"] }
+
+   // 💡 Bring your own logic: pass valid filters to `set` from example 3
    if (result.success) set(result.data);
    ```
 
-5. **[Action results](#5-action-results)**
+5. **[Action results](#5-action-results)** · `nextjs-plus/actions`
 
-   Return typed Server Action results so your UI can match errors to form fields.
+   📦 Return success or errors from a Server Action in one typed shape, so the UI can show each error next to its field.
 
-   The action returns the saved intent or Zod messages with their field paths.
+   💡 **Example:** Validate the submission and return either the intent or Zod's field errors.
 
    ```ts
-   const result = parseFormData(changeWithAuthor, formData, {
-     extra: { authorId: workspace.userId },
-   });
+   // 💡 Bring your own Server Action and schema (`changeSchema`)
+
+   // 📦 Validate the form and return Zod's messages with their field names
+   const result = parseFormData(changeSchema, formData);
    if (!result.success) return fail.fromSchema(result.error);
-   // Check ownership and save the change.
+
+   // 💡 Bring your own logic: check ownership and save the change
+
+   // 📦 Return typed data to the client
    return ok({ intent: result.data.intent });
+   // Result: { status: "success", data: { intent } }
+   // or { status: "error", issues: [{ path, message }] }
    ```
 
-6. **[Action callbacks](#6-action-callbacks)**
+6. **[Action callbacks](#6-action-callbacks)** · `nextjs-plus/actions/client`
 
-   Run a callback once per action result, even if the form disappears.
+   📦 Run client code, such as showing a notice, exactly once for each Server Action result.
 
-   `save` shows "Completed" or "Deleted" on success and clears the notice on error.
+   💡 **Example:** Show "Completed" or "Deleted" after a successful change and clear the notice on error.
 
    ```ts
+   // 💡 Bring your own Server Action (`changeTodo`) and notice (`notify`)
+
+   // 📦 Wrap the action from example 5
    const save = withCallbacks(changeTodo, {
      onSuccess: ({ intent }) => notify(intent === "complete" ? "Completed" : "Deleted"),
      onError: () => notify(""),
@@ -81,44 +113,58 @@ Typed cache tags let you refresh the views affected by a write. Each helper work
    const [result, action, pending] = useActionState(save, null);
    ```
 
-7. **[Action forms](#7-action-forms)**
+7. **[Action forms](#7-action-forms)** · `nextjs-plus/actions/client`
 
-   Show Zod errors first and keep the last successful save without storing form state in your component.
+   📦 Connect a form to a Zod schema and a Server Action, with browser-side validation and accessible error messages built in.
+
+   💡 **Example:** Create a todo with a title field and its error message.
 
    ```tsx
+   // 💡 Bring your own schema (`todoSchema`) and Server Action (`createTodo`)
+
+   // 📦 Connect them
    const form = useActionForm(todoSchema, createTodo);
+
+   // 💡 Bring your own markup. Spread the helpers onto native elements.
    <form {...form.props}>
-     <input type="hidden" name={form.fields.label} value="home" />
-     <input {...form.fieldProps("title")} aria-label="Title" required />
-     <p id={form.errorId("title")} aria-live="polite">
-       {form.fieldErrors("title").join(" ")}
-     </p>
+     <input {...form.fieldProps("title")} aria-label="Title" />
+     <p id={form.errorId("title")}>{form.fieldErrors("title").join(" ")}</p>
      <button disabled={form.isPending}>Create todo</button>
-     <p role="status">{form.result?.status === "success" && "Saved"}</p>
    </form>;
    ```
 
-8. **[Cache helpers](#8-cache-helpers)**
+8. **[Cache helpers](#8-cache-helpers)** · `nextjs-plus/cache`
 
-   Use short IDs to refresh a list and a detail view when a Server Action creates a todo.
+   📦 Name cache tags with typed functions, so the code that caches data and the code that refreshes it always use the same tag.
+
+   💡 **Example:** Tag a cached todo and refresh it after a Server Action changes it.
 
    ```ts
+   // 📦 Declare each tag once
    const tags = defineCacheTags({
-     list: tag((workspaceId: string, label: "home" | "work") => [workspaceId, label]),
      todo: tag((workspaceId: string, id: string) => [workspaceId, id]),
    });
-   updateTags(tags.list(workspaceId, saved.label), tags.todo(workspaceId, saved.id));
+
+   // 📦 In a cached read. The tag is "todo:w1:42".
+   cacheTags(tags.todo("w1", "42"));
+
+   // 💡 Bring your own Server Action. After the write succeeds, refresh the tag.
+   updateTags(tags.todo("w1", "42"));
    ```
 
 ## Requirements
 
-The prototype requires Next.js 16 except [16.0.11](#22-path-parameters), React 19, and Zod `^4.4.0`.
-Client features require JavaScript.
-[Run the todo app locally](#development) to try the helpers together.
+This is a prototype. It needs Next.js 16 (any version except [16.0.11](#22-path-parameters)), React 19, and Zod `^4.4.0`.
+Features that run in the browser need JavaScript.
+To see every helper working together, [run the todo app](#development).
 
 ## 1. Search params
 
-`defineSearchParams(fields)` defines how to read and write each query parameter.
+Next.js gives you query parameters as strings.
+`defineSearchParams(fields)` describes each parameter once and converts it to a typed value and back.
+The server and the browser use the same rules.
+
+💡 **Example:** The todo list filters by page, labels, and search text. The page defaults to 1.
 
 <!-- prettier-ignore -->
 ```ts
@@ -126,83 +172,96 @@ Client features require JavaScript.
 import { defineSearchParams, sp, type InferSearchParams } from "nextjs-plus/search-params";
 import { z } from "zod";
 
+// 💡 Bring your own schemas
 export const page = z.coerce.number().int().positive();
 export const label = z.enum(["home", "work"]);
 
+// 📦 Fields without a default become `null` when missing
 export const filters = defineSearchParams({
 	page: sp.number(page).default(1),
 	labels: sp.list(label),
 	q: sp.string(),
 });
 
+// 📦 The parsed type, for props and helpers
 export type Filters = InferSearchParams<typeof filters>;
 ```
 
 ### 1.1 Reads and writes
 
+💡 **Example:** Read a query string, change the page, and write it back.
+
 ```ts
+// 💡 Bring your own query, such as a page's `searchParams` or `useSearchParams()`
 const query = new URLSearchParams("page=2&labels=home&labels=work");
-const values = filters.parse(query); // { page: 2, labels: ["home", "work"], q: null }
-filters.serialize({ ...values, page: 1 }).toString(); // "labels=home&labels=work"
+
+// 📦 Read the URL into typed values
+const values = filters.parse(query);
+// { page: 2, labels: ["home", "work"], q: null }
+
+// 📦 Write typed values back. Default values are left out of the URL.
+filters.serialize({ ...values, page: 1 }).toString();
+// "labels=home&labels=work"
 ```
 
-| API                                 | Result                                                                                   |
-| ----------------------------------- | ---------------------------------------------------------------------------------------- |
-| `filters.parse(input, options?)`    | Returns parsed values synchronously unless you pass a promise.                           |
-| `filters.serialize(values)`         | Returns a new `URLSearchParams` in definition order. Omits defaults and undeclared keys. |
-| `filters.keys`                      | Maps each field to its name. For example, `filters.keys.page` is `"page"`.               |
-| `filters.defaults`                  | Returns a frozen snapshot. Here you get `{ page: 1, labels: null, q: null }`.            |
-| `InferSearchParams<typeof filters>` | The parsed type. Fields with defaults exclude `null`.                                    |
-| `SearchParamsSource`                | A `URLSearchParams` instance or a page's resolved `searchParams` object.                 |
+| API                                 | What it does                                                                                  |
+| ----------------------------------- | --------------------------------------------------------------------------------------------- |
+| `filters.parse(input, options?)`    | Reads a `URLSearchParams` or a page's `searchParams`. Returns a promise only if you pass one. |
+| `filters.serialize(values)`         | Returns a new `URLSearchParams`. Leaves out defaults and unknown keys.                        |
+| `filters.keys`                      | The parameter names. `filters.keys.page` is `"page"`.                                         |
+| `filters.defaults`                  | The default values: `{ page: 1, labels: null, q: null }`.                                     |
+| `InferSearchParams<typeof filters>` | The parsed type. Fields with a default are never `null`.                                      |
 
 In a Server Component, use `await filters.parse(props.searchParams)`.
-In a Client Component, use `filters.parse(useSearchParams())` or [update the URL with the hook](#3-client-url-state).
+In a Client Component, use `filters.parse(useSearchParams())`, or [update the URL with the hook](#3-client-url-state).
 
 ### 1.2 Defaults and errors
 
-`.default(value)` validates the default when you define the field.
-Missing and empty values always use the default or `null`.
+Missing, empty, and invalid values fall back to the default, or to `null` if there is none.
+Defaults are checked against the schema when you define the field.
 
-| Call                                                   | Result                                                                                     |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `filters.parse({ page: "0" })`                         | Uses `page: 1`. The default `onInvalid` is `"fallback"`.                                   |
-| `filters.parse({ page: "0" }, { onInvalid: "throw" })` | Throws a `ZodError` for all invalid fields. For async reads, the returned promise rejects. |
-| `filters.serialize({ page: 0 })`                       | Throws a `ZodError` at `["page"]`.                                                         |
-| `filters.serialize({ page: null })`                    | Omits `page`. The next read returns `1`.                                                   |
+| Call                                                   | Result                                       |
+| ------------------------------------------------------ | -------------------------------------------- |
+| `filters.parse({ page: "0" })`                         | `page` falls back to `1`.                    |
+| `filters.parse({ page: "0" }, { onInvalid: "throw" })` | Throws a `ZodError` listing every bad field. |
+| `filters.serialize({ page: 0 })`                       | Throws a `ZodError` for `page`.              |
+| `filters.serialize({ page: null })`                    | Removes `page`. The next read returns `1`.   |
 
 ### 1.3 Field types
 
-Scalar fields read the first value. Each accepts an optional synchronous Zod schema.
-`sp.list` requires a schema for each string item.
+Each field takes an optional Zod schema. `sp.list` needs a schema for its items.
 
-| Field                 | URL format                                                                            |
-| --------------------- | ------------------------------------------------------------------------------------- |
-| `sp.string(schema?)`  | Preserves spaces and leading zeros.                                                   |
-| `sp.number(schema?)`  | Accepts finite decimals such as `-1.5`. Rejects spaces, a leading `+`, and exponents. |
-| `sp.boolean(schema?)` | Accepts only `true` and `false`.                                                      |
-| `sp.date(schema?)`    | Reads ISO timestamps with a time zone and writes UTC.                                 |
-| `sp.list(item)`       | Keeps repeated values in order, including duplicates. Commas are literal text.        |
+| Field                 | Accepts in the URL                                                        |
+| --------------------- | ------------------------------------------------------------------------- |
+| `sp.string(schema?)`  | Any text. Keeps spaces and leading zeros.                                 |
+| `sp.number(schema?)`  | Plain decimals such as `-1.5`. Not `+1`, `1e2`, or values with spaces.    |
+| `sp.boolean(schema?)` | Only `true` and `false`.                                                  |
+| `sp.date(schema?)`    | ISO timestamps with a time zone, such as `2026-01-31T09:00Z`. Writes UTC. |
+| `sp.list(item)`       | Repeated keys, such as `labels=home&labels=work`. Keeps order.            |
 
-The helpers decode URL text before Zod runs. Even with `z.coerce.number()`, `page=1e2` fails the decimal check.
-Unions, pipes, transforms, and async refinements are unsupported.
+Scalar fields use the first value if a key appears more than once.
+The helpers convert the text before Zod sees it, so `z.coerce.number()` still rejects `1e2`.
+Schemas must be synchronous and must accept their own output unchanged. Unions, pipes, and transforms aren't supported.
 
 <details>
-<summary>Empty items, dates, and Zod validation</summary>
+<summary>Edge cases</summary>
 
-- A single `labels=` uses the fallback. In `labels=home&labels=`, the empty item invalidates the list at `["labels", 1]`.
-- On writes, `null`, `""`, and `[]` clear a field. An explicit `undefined` or an empty list item causes a `ZodError`.
-- `sp.string().default("")` allows an empty default. A custom string schema requires a nonempty default. Names and text require well-formed Unicode.
-- Timestamps accept `Z` or a numeric offset. Seconds are optional. In a URL, encode the `+` in `+01:00` as `%2B`.
-- Defaults, reads, and writes use the same schema. The schema must accept its own output unchanged. Use `z.string().trim().min(2)` to check the length after trimming.
-- Scalar schemas support strings, numbers, booleans, dates, enums, and literals. TypeScript preserves brands and literal types.
-- `sp.number` converts text to a JavaScript number before validation. Use `sp.string` for exact digits, including large IDs.
+- In `labels=home&labels=`, the empty item makes the whole list invalid.
+- When writing, `null`, `""`, and `[]` remove a field. `undefined` throws.
+- `sp.number` uses JavaScript numbers, so very large IDs lose precision. Use `sp.string` for those.
+- Encode the `+` in a time zone offset as `%2B` in the URL.
 
 </details>
 
 ## 2. Typed routes
 
-With `route(path, options?)`, TypeScript checks paths against the page and Route Handler types that Next.js generates.
-Without options, a route exposes only `href`. The `search` option adds query arguments and enables `parseSearchParams`.
+`route(path, options?)` builds links and redirects without string templates.
+TypeScript checks each path against the route types Next.js generates.
+If you rename a page or a parameter, the build fails instead of the link.
+
+Pass `search` to add typed query parameters to the route.
+
+💡 **Example:** The todo app declares all its routes in one file.
 
 <!-- prettier-ignore -->
 ```ts
@@ -210,6 +269,7 @@ Without options, a route exposes only `href`. The `search` option adds query arg
 import { route } from "nextjs-plus/routes";
 import { filters } from "./todos/filters";
 
+// 📦 Declare each route once
 export const routes = {
 	todos: route("/todos", { search: filters }),
 	newTodo: route("/todos/new"),
@@ -217,70 +277,75 @@ export const routes = {
 	todoApi: route("/api/todos/[todoId]", { search: filters }),
 };
 
+// 📦 Path parameters are encoded. The default page is left out.
 routes.todo.href({ todoId: "Buy milk" }, { page: 1, labels: ["home"] });
 // "/todos/Buy%20milk?labels=home"
 ```
 
 ### 2.1 Links and requests
 
-| Call                                                                 | Result                                                                                                  |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `routes.todos.href(search?)`                                         | Returns a Next.js `Route` for the list.                                                                 |
-| `routes.todo.href(params, search?)`                                  | Encodes the path parameters and appends the filters you supply.                                         |
-| `await routes.todo.parseSearchParams(props, options?)`               | Reads `props.searchParams` on a [page](e2e/app/app/todos/%5BtodoId%5D/page.tsx).                        |
-| `await routes.todoApi.parseSearchParams(request, context, options?)` | Reads `request.nextUrl.searchParams` in a [Route Handler](e2e/app/app/api/todos/%5BtodoId%5D/route.ts). |
+| Call                                                       | What it does                                                                                 |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `routes.todos.href(search?)`                               | Returns a link to the list.                                                                  |
+| `routes.todo.href(params, search?)`                        | Fills in the path parameters and adds the query.                                             |
+| `await routes.todo.parseSearchParams(props)`               | Reads the query in a [page](examples/todo-app/app/todos/%5BtodoId%5D/page.tsx).              |
+| `await routes.todoApi.parseSearchParams(request, context)` | Reads the query in a [Route Handler](examples/todo-app/app/api/todos/%5BtodoId%5D/route.ts). |
 
-Each `href` starts with a new query. To keep the current filters, pass the parsed values as the last argument.
-For redirects, pass the original page props or the `NextRequest` and `RouteContext` without decoding path parameters.
+`href` starts with an empty query. To keep the current filters, pass them in.
+
+💡 **Example:** The [todo page](examples/todo-app/app/todos/%5BtodoId%5D/page.tsx) reads its filters and links back to the list with the same filters.
+
+<!-- prettier-ignore -->
+```tsx
+// 💡 Bring your own page
+export default async function Page(props: PageProps<"/todos/[todoId]">) {
+	// 📦 Invalid filters redirect to a clean URL
+	const filters = await routes.todo.parseSearchParams(props);
+
+	// 📦 Keep the filters on the way back
+	return <Link href={routes.todos.href(filters)}>Back to todos</Link>;
+}
+```
 
 ### 2.2 Path parameters
 
-| Template                | Path argument                 | Path                |
+| Template                | Argument                      | Path                |
 | ----------------------- | ----------------------------- | ------------------- |
-| `/todos`                | None                          | `/todos`            |
 | `/todos/[todoId]`       | `{ todoId: "a/b" }`           | `/todos/a%2Fb`      |
 | `/files/[...path]`      | `{ path: ["home", "notes"] }` | `/files/home/notes` |
-| `/archive/[[...parts]]` | `{}` or no argument           | `/archive`          |
+| `/archive/[[...parts]]` | `{}` or nothing               | `/archive`          |
 
-`href` encodes each raw string or number once. Empty segments, `.`, and `..` cause a `TypeError`.
-Catch-all parameters take a nonempty array. To skip an optional catch-all, use `archive.href({}, { page: 2 })` with a search definition.
+Pass raw values. `href` encodes them once. Empty segments, `.`, and `..` throw a `TypeError`.
 
-Some Next.js versions return HTTP 500 for page IDs that contain `%`.
+Route types come from `typedRoutes: true` in [`next.config.ts`](examples/todo-app/next.config.ts).
+Run `next typegen`, `next dev`, or `next build` to update them.
+For a path Next.js doesn't know about, use `route("/legacy/[id]", { typedRoutes: false })`.
+
+**Known Next.js bug:** some versions (16.0.10, 16.0.11, 16.1.7, 16.2.12, 16.3.8) return HTTP 500 for page IDs that contain `%`.
 If your IDs can contain `%`, use a version that passes the [route tests](e2e/tests/routes.spec.ts), such as 16.4.6 or 16.5.2.
-
-<details>
-<summary>Generated types, custom paths, and Next.js compatibility</summary>
-
-The [todo app](e2e/app/next.config.ts) sets `typedRoutes: true`.
-Run `next typegen`, `next dev`, or `next build` to refresh `PageProps` and `RouteContext`.
-
-For paths outside the generated types, `route("/legacy/[id]", { typedRoutes: false })` skips the path check.
-TypeScript still checks template parameters. The package declarations still require `PageProps`.
-
-For the ID `100%`, `href` returns `/todos/100%25`.
-Next.js 16.0.10, 16.0.11, 16.1.7, 16.2.12, and 16.3.8 can fail before the page runs.
-The peer dependency excludes only 16.0.11.
-
-</details>
 
 ### 2.3 Invalid filters
 
-`parseSearchParams` redirects by default. To keep the URL and use the same defaults as [`filters.parse`](#12-defaults-and-errors), pass `{ onInvalid: "fallback" }`.
+By default, `parseSearchParams` redirects to a URL without the invalid values.
+Choose another behavior with `onInvalid`:
 
-| `onInvalid`  | Result for `/todos/42?page=0&labels=home`                           |
-| ------------ | ------------------------------------------------------------------- |
-| `"redirect"` | Redirects to `/todos/42?labels=home`.                               |
-| `"fallback"` | Keeps the URL and returns `{ page: 1, labels: ["home"], q: null }`. |
-| `"throw"`    | Rejects with a `ZodError` at `["page"]`.                            |
+| `onInvalid`            | Result for `/todos/42?page=0&labels=home`                           |
+| ---------------------- | ------------------------------------------------------------------- |
+| `"redirect"` (default) | Redirects to `/todos/42?labels=home`.                               |
+| `"fallback"`           | Keeps the URL and returns `{ page: 1, labels: ["home"], q: null }`. |
+| `"throw"`              | Throws a `ZodError` for `page`.                                     |
 
-A redirect removes every occurrence of each invalid key. It keeps blank fields, explicit defaults, and unrelated keys.
-Redirects require the Next.js runtime.
-In a custom `.refine()` check, return `false` on failure. Throwing your own `ZodError` can cause the redirect to remove an unrelated key.
+In a custom `.refine()` check, return `false` instead of throwing, so the redirect removes the right key.
 
 ## 3. Client URL state
 
-`useSearchParamsState(definition, defaults?)` shares pending edits across controls that use the same definition.
-Define `filters` outside the component. A new definition on each render cancels unsent edits.
+`useSearchParamsState(definition, defaults?)` lets Client Components change URL filters with typed values.
+Controls show the new value right away while Next.js loads the matching results.
+All controls that use the same definition share their pending changes.
+
+Define `filters` outside the component. Creating it during render discards unsent changes.
+
+💡 **Example:** A **Home** button shows only home todos.
 
 <!-- prettier-ignore -->
 ```tsx
@@ -290,10 +355,13 @@ Define `filters` outside the component. A new definition on each render cancels 
 import { useSearchParamsState } from "nextjs-plus/search-params/client";
 import { filters } from "./filters";
 
+// 💡 Bring your own component
 export function HomeFilter() {
+	// 📦 `history: "push"` lets Back restore the previous filters
 	const { set, isPending } = useSearchParamsState(filters, { history: "push" });
 
 	return (
+		// 📦 `null` resets `page` to its default
 		<button aria-busy={isPending} onClick={() => set({ labels: ["home"], page: null })}>
 			Home
 		</button>
@@ -301,58 +369,64 @@ export function HomeFilter() {
 }
 ```
 
-At `/todos?page=2&labels=work`, **Home** changes the URL to `/todos?labels=home`.
-**Back** restores page 2 and the work label.
+**Result:** At `/todos?page=2&labels=work`, **Home** goes to `/todos?labels=home`. **Back** returns to page 2.
 
 ### 3.1 Updates and history
 
-| Return value           | Behavior                                                                                                       |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `values`               | Includes pending edits before the server responds.                                                             |
-| `isPending`            | Stays true during the debounce delay and server request.                                                       |
-| `set(patch, options?)` | Updates the supplied fields. Use `null` to clear a field. Invalid writes throw a `ZodError` before navigation. |
-| `reset(options?)`      | Removes all declared filters. The URL fragment stays intact.                                                   |
-| `cancelPending()`      | Discards unsent edits across the page. Requests already sent continue.                                         |
+| Return value           | What it does                                                            |
+| ---------------------- | ----------------------------------------------------------------------- |
+| `values`               | The current filters, including changes the server hasn't seen yet.      |
+| `isPending`            | `true` until the server responds.                                       |
+| `set(patch, options?)` | Changes the given fields. `null` removes a field. Invalid values throw. |
+| `reset(options?)`      | Removes all declared filters.                                           |
+| `cancelPending()`      | Drops changes that haven't been sent yet.                               |
 
-`set` and `reset` can override the hook defaults. Only `set` accepts `debounceMs`.
+You can set these options on the hook or on a single `set` or `reset` call:
 
-| Option                      | Default                                                  | Other choice                                                           |
-| --------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `navigation`                | `"server"` requests fresh results.                       | `"shallow"` updates browser history without a server request.          |
-| `history`                   | `"replace"` edits the current entry.                     | `"push"` adds a history entry.                                         |
-| `unknownKeys`               | `"keep"` preserves unrelated parameters.                 | `"drop"` removes them.                                                 |
-| `selectHistoryState(state)` | Shallow replacement clears app state in `history.state`. | Return an object with your app's fields or `null`.                     |
-| `debounceMs`                | `0` sends the request immediately.                       | A positive number delays the server request by that many milliseconds. |
+| Option        | Default                                | Alternative                                     |
+| ------------- | -------------------------------------- | ----------------------------------------------- |
+| `navigation`  | `"server"` loads fresh results.        | `"shallow"` changes only the URL.               |
+| `history`     | `"replace"` updates the current entry. | `"push"` adds a new entry, so Back works.       |
+| `unknownKeys` | `"keep"` keeps other query parameters. | `"drop"` removes them.                          |
+| `debounceMs`  | `0` sends the request immediately.     | A delay in milliseconds. Only `set` accepts it. |
+
+For shallow updates, `selectHistoryState(state)` decides which of your app's fields to keep in `history.state`.
 
 ### 3.2 Debounced search
 
-```ts
-set({ q: "milk", page: null }, { debounceMs: 300 });
+💡 **Example:** The [search input](examples/todo-app/app/todos/status-filter.tsx) filters as the user types.
+
+<!-- prettier-ignore -->
+```tsx
+// 📦 `values` includes changes the server hasn't seen yet
+const { values, set } = useSearchParamsState(filters);
+
+// 💡 Bring your own input
+<input
+	type="search"
+	value={values.q ?? ""}
+	// 📦 Request results 300 ms after the last keystroke
+	onChange={(event) => set({ q: event.target.value, page: null }, { debounceMs: 300 })}
+/>;
 ```
 
-The [search input](e2e/app/app/todos/status-filter.tsx) shows each edit immediately.
-Each edit restarts the timer. An immediate server update sends all pending edits for the same definition together.
-
-<details>
-<summary>Concurrent updates and browser history</summary>
-
-- Each definition has one timer. When a control unmounts, the hook discards only the unsent fields that control last edited.
-- The hook skips a request if the query matches the pending request or, when idle, the current URL.
-- A shallow update waits for a pending server request. It leaves the debounce timer for other fields unchanged.
-- Only shallow replacements call `selectHistoryState`. Copying private Next.js fields can prevent router updates.
-
-</details>
+The input updates on every keystroke. Only the request waits.
 
 ### 3.3 Links that ask for confirmation
 
-**Back**, **Forward**, and ordinary links cancel pending edits.
-If a click handler or `onNavigate` can block navigation, add `data-search-params="manual"` to the link.
-Call `cancelPending()` only after the user confirms.
+**Back**, **Forward**, and normal links cancel pending changes.
+If a link can block navigation, for example to ask "Discard changes?", add `data-search-params="manual"` to it.
+Then call `cancelPending()` yourself once the user confirms.
 
 ## 4. Form data
 
-`parseFormData(schema, formData, options?)` reads all values for each declared field in a Client Component or Server Action.
-Pass the original `FormData`. `Object.fromEntries(formData)` would discard all but the last label.
+`parseFormData(schema, formData, options?)` checks `FormData` against a Zod schema.
+It works in Client Components and Server Actions.
+
+Unlike `Object.fromEntries(formData)`, it keeps every value of a repeated field, such as checked checkboxes.
+`formFields(schema)` gives you typed names for the `name` attribute.
+
+💡 **Example:** A filter form with an optional page number and any number of labels.
 
 <!-- prettier-ignore -->
 ```ts
@@ -361,85 +435,66 @@ import { formFields, parseFormData } from "nextjs-plus/form-data";
 import { z } from "zod";
 import { label, page } from "./filters";
 
+// 💡 Bring your own schema, reusing `page` and `label` from section 1
 const schema = z.object({
 	page: page.nullable(),
 	labels: z.array(label).default([]),
 });
 
+// 📦 `fields.labels` is "labels"
 export const fields = formFields(schema);
 
 export function readFilters(formData: FormData) {
+	// 📦 Keeps every checked label
 	return parseFormData(schema, formData);
 }
 ```
 
-For `page=&labels=home&labels=work`, the parser returns `{ page: null, labels: ["home", "work"] }` in `result.data`.
-Passing `result.data` to [`set`](#31-updates-and-history) restores page 1 and keeps both labels.
+**Result:** `page=&labels=home&labels=work` becomes `{ page: null, labels: ["home", "work"] }`.
+You can pass it straight to [`set`](#31-updates-and-history).
 
 ### 4.1 Results and errors
 
-| API                                         | Result                                                                                                                    |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `formFields(schema)`                        | Returns typed names for controls such as `<select name={fields.labels} multiple>`.                                        |
-| `parseFormData(schema, formData, options?)` | Returns a synchronous Zod result. The original entries stay intact.                                                       |
-| `result.success === true`                   | `result.data` contains the validated values. The [todo controls](e2e/app/app/todos/status-filter.tsx) pass them to `set`. |
-| `result.success === false`                  | `result.error.issues` identifies invalid fields and list indices.                                                         |
+`parseFormData` returns a normal Zod result:
 
-Use a flat Zod object with synchronous fields. Unsupported fields such as unions, nested objects, and nested arrays throw a `TypeError`.
+- If `result.success` is `true`, `result.data` holds the values.
+- If it is `false`, `result.error.issues` lists each invalid field.
+
+The schema must be a flat `z.object` with synchronous fields. Nested objects and unions throw a `TypeError`.
 
 ### 4.2 Field rules
 
-Use a stable schema key for the HTML `name` attribute. Keep the visible label separate so you can translate it or split it across lines.
+| Input         | Result                                                                                             |
+| ------------- | -------------------------------------------------------------------------------------------------- |
+| Missing field | Zod applies the field's `optional` or `default` rule.                                              |
+| Empty text    | Strings stay `""`. An empty number, date, or boolean becomes `null` if allowed, otherwise missing. |
+| Repeated name | Arrays keep every value. A non-array field fails.                                                  |
+| Checkbox      | `on` and `true` mean checked. An unchecked box sends nothing.                                      |
+| Number        | Uses [URL number rules](#13-field-types), unless you set `locale`.                                 |
+| Date          | Use `z.iso.date()` for a calendar date. `z.date()` needs a full timestamp with a time zone.        |
+| File          | `z.file()` keeps any file with a name. An empty file without a name counts as missing.             |
 
-<!-- prettier-ignore -->
-```tsx
-const fields = formFields(z.object({ deliveryInstructions: z.string().optional() }));
-
-<label>
-	Delivery instructions
-	<textarea name={fields.deliveryInstructions} />
-</label>
-```
-
-Avoid line breaks and percent escapes such as `%22` in field names. A multipart submission can change those characters, so the server may treat an optional field as missing. Users can still enter multiple lines in the text area.
-
-| Input           | Result                                                                                                             |
-| --------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Missing control | Zod applies the field's optional or default rules.                                                                 |
-| Empty text      | Strings keep `""`. A blank number, date, or boolean becomes `null` if nullable. Otherwise the scalar stays absent. |
-| Repeated name   | Arrays keep every value in order. A repeated scalar fails, even if the values match.                               |
-| Checkbox        | `on` and `true` mean true. `false` means false. Unchecked boxes submit nothing. Blank required array items fail.   |
-| Number          | Uses the [URL decimal format](#13-field-types) unless you set `locale`.                                            |
-| Date            | `z.iso.date()` keeps calendar dates as text. `z.date()` requires a timestamp with a time zone.                     |
-| File            | `z.file()` keeps named files, even empty ones. An unnamed empty file counts as missing.                            |
+Use plain field names. Line breaks and `%` in a name can change during upload.
 
 ### 4.3 Options
 
-| Option          | Behavior                                                                                                  |
-| --------------- | --------------------------------------------------------------------------------------------------------- |
-| `locale`        | Uses local decimal and grouping separators. With `"de-DE"`, `"2,5"` means `2.5`.                          |
-| `nativeNumbers` | Lists numeric fields that always use a decimal point, such as `["page"]` for `<input type="number">`.     |
-| `extra`         | Adds trusted values such as `{ authorId }` on the server. Parsing fails if the form submits the same key. |
+| Option          | What it does                                                                              |
+| --------------- | ----------------------------------------------------------------------------------------- |
+| `locale`        | Reads numbers in a local format. With `"de-DE"`, `"2,5"` means `2.5`.                     |
+| `nativeNumbers` | Fields from `<input type="number">`, which always use a dot. For example, `["hours"]`.    |
+| `extra`         | Adds trusted server values, such as `{ authorId }`. Fails if the form sends the same key. |
 
-<details>
-<summary>Schema and decoding rules</summary>
-
-- The parser ignores undeclared controls and Next.js `$ACTION_` metadata. Both helpers reject symbol keys, `__proto__`, and names with unpaired Unicode surrogates.
-- The parser decodes values before Zod runs, including `z.coerce` fields. For pipes, the input schema determines how to decode the field. Enum choices must share one type.
-- Decoding errors return a `ZodError`. If decoding succeeds, the parser calls `schema.safeParse` once.
-- Localized numbers require digits 0 through 9 and valid grouping. Negative numbers accept `-` or the locale's negative prefix.
-- Numeric fields use JavaScript numbers. For example, `"9007199254740993"` rounds to `9007199254740992` before Zod runs. Use `z.string()` to validate exact digits.
-- Unknown keys in `extra` or `nativeNumbers` throw a `TypeError`. Each field in `nativeNumbers` must accept a number or an array of numbers.
-- Pass `extra` as a plain object with its own string keys. For a session object, pass `{ authorId: session.userId }`. The parser rejects class instances and symbol keys.
-
-</details>
+Pass `extra` as a plain object, for example `{ authorId: session.userId }`.
+Fields that the schema doesn't declare are ignored.
 
 ## 5. Action results
 
-Import `ok` and `fail` from `nextjs-plus/actions` on the server.
-The [shared schema](e2e/app/app/todos/todo-schema.ts) defines the button fields. The action adds the author ID on the server.
-The [todo buttons](e2e/app/app/todos/todo-buttons.tsx) use React's `useActionState` to read the result of the [Server Action](e2e/app/app/todos/actions.ts).
-This example refreshes both paths. The todo app uses [cache tags](#83-refresh-related-views) to refresh only the affected lists and todo.
+Your UI needs to know whether a Server Action worked and, if not, which field each error belongs to.
+`ok(data)` and `fail` return both cases in one typed shape. Check `result.status` to tell them apart.
+Import them from `nextjs-plus/actions`.
+
+💡 **Example:** A Server Action completes or deletes a todo. It reads the author ID from the session, not from the form.
+The [todo buttons](examples/todo-app/app/todos/todo-buttons.tsx) call it through React's `useActionState`.
 
 <!-- prettier-ignore -->
 ```ts
@@ -454,60 +509,62 @@ import { routes } from "../routes";
 import { getWorkspace } from "../workspace/store";
 import { changeSchema } from "./todo-schema";
 
+// 💡 Bring your own schema, extended with a trusted author ID
 const changeWithAuthor = changeSchema.extend({ authorId: z.uuid() });
 
+// 💡 Bring your own Server Action
 export async function changeTodo(_previous: unknown, form: FormData) {
 	const workspace = await getWorkspace();
+	// 📦 An error for the whole form
 	if (!workspace) return fail.root("Open a workspace first.");
-	if (!(form instanceof FormData)) return fail.root("Invalid submission.");
 
+	// 📦 Add the author ID on the server
 	const result = parseFormData(changeWithAuthor, form, { extra: { authorId: workspace.userId } });
+	// 📦 Return Zod's messages with their field names
 	if (!result.success) return fail.fromSchema(result.error);
 
+	// 💡 Bring your own logic: check ownership and save the change
 	const { todoId, authorId, intent } = result.data;
 	const todo = workspace.todos.find((item) => item.id === todoId && item.authorId === authorId);
 	if (!todo) return fail.root("Todo unavailable.");
+	if (intent === "complete") todo.status = "done";
+	else workspace.todos = workspace.todos.filter((item) => item !== todo);
 
-	if (intent === "complete") {
-		todo.status = "done";
-	} else {
-		workspace.todos = workspace.todos.filter((item) => item !== todo);
-	}
 	revalidatePath(routes.todos.href());
-	revalidatePath(routes.todo.href({ todoId }));
+	// 📦 Typed data for the client
 	return ok({ intent });
 }
+// { status: "success", data: { intent: "complete" } }
+// or { status: "error", issues: [{ path: ["todoId"], message: "Invalid todo ID." }] }
 ```
+
+The todo app refreshes only the affected views with [cache tags](#83-refresh-related-views) instead of `revalidatePath`.
 
 ### 5.1 Success and failure
 
-Check `result.status` before reading the result.
-On `"success"`, `result.data` has the type you passed to `ok`.
-On `"error"`, `result.issues` contains at least one `{ path, message }` pair.
+| Call                                    | Result                                                                 |
+| --------------------------------------- | ---------------------------------------------------------------------- |
+| `ok(data)`                              | `{ status: "success", data }`. `data` keeps its type on the client.    |
+| `fail.root("Todo unavailable.")`        | An error for the whole form, with an empty path.                       |
+| `fail.fields({ title: ["Too short"] })` | Errors for specific fields. Pass root messages as a second argument.   |
+| `fail.fromSchema(error)`                | Copies every Zod message and its path, such as `["items", 2, "name"]`. |
 
-| Call                                                    | Result                                                                                                            |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `ok({ intent })`                                        | Returns the submitted intent in `data.intent`.                                                                    |
-| `fail.root("Todo unavailable.")`                        | Returns a message with an empty path.                                                                             |
-| `fail.fields({ title: ["Too short", "Already used"] })` | Returns two messages at `["title"]`. Pass an array of root messages as the second argument to include both kinds. |
-| `fail.fromSchema(error)`                                | Copies Zod messages and paths in order, including nested paths such as `["items", 2, "name"]`.                    |
-
-An empty failure or a blank message throws a `TypeError`.
-Show issues that have no matching control in a form summary. Paths with symbols or unsafe numbers become root errors.
+A failure always contains at least one `{ path, message }`. An empty failure throws a `TypeError`.
+Show errors without a matching field in a summary at the top of the form.
 
 ### 5.2 What reaches the client
 
-Return only data and messages the viewer can see. `fail.fromSchema` drops raw issue inputs but keeps message text.
-Let unexpected errors and redirects propagate.
-
-The [workspace form](e2e/app/app/workspace/page.tsx) works before hydration and with JavaScript disabled.
-After a failed submission, its [action](e2e/app/app/workspace/actions.ts) returns only the original name alongside the failure.
-The result helpers never copy form entries automatically.
+Everything you return is sent to the browser. Return only messages and data the user may see.
+`fail.fromSchema` drops the submitted values and keeps only the messages.
+Let unexpected errors and redirects throw as usual.
 
 ## 6. Action callbacks
 
-Use `withCallbacks(action, callbacks)` in a Client Component for one-time work such as closing a dialog or showing a notice.
-For inline errors and pending indicators, render the state that [`useActionState`](https://react.dev/reference/react/useActionState) returns.
+`withCallbacks(action, callbacks)` runs one-time client code, such as closing a dialog or showing a notice, after a Server Action finishes.
+Each result runs its callback once, even if the form has already disappeared.
+For inline errors and loading states, use the state from [`useActionState`](https://react.dev/reference/react/useActionState) instead.
+
+💡 **Example:** A delete button shows a notice somewhere else on the page.
 
 <!-- prettier-ignore -->
 ```tsx
@@ -519,8 +576,10 @@ import { useActionState } from "react";
 import { changeTodo } from "./actions";
 import { changeFields } from "./todo-schema";
 
+// 💡 Bring your own component and notice
 export function DeleteButton({ id, notify }: { id: string; notify: (text: string) => void }) {
 	const [result, action, pending] = useActionState(
+		// 📦 Each result runs exactly one callback
 		withCallbacks(changeTodo, {
 			onSuccess: () => notify("Todo deleted"),
 			onError: () => notify(""),
@@ -529,6 +588,7 @@ export function DeleteButton({ id, notify }: { id: string; notify: (text: string
 	);
 
 	return (
+		// 💡 Bring your own markup. `result` still holds the last result for inline errors.
 		<form action={action}>
 			<input type="hidden" name={changeFields.todoId} value={id} />
 			<button name={changeFields.intent} value="delete" disabled={pending}>Delete</button>
@@ -540,34 +600,30 @@ export function DeleteButton({ id, notify }: { id: string; notify: (text: string
 
 ### 6.1 Callback timing
 
-Wrap the async action you pass to React. You can also call the wrapped function directly.
-It forwards every argument, awaits the matching callback, and returns the original result.
+| The action…        | Runs                                              |
+| ------------------ | ------------------------------------------------- |
+| returns `ok(data)` | `onSuccess(data)`                                 |
+| returns `fail…`    | `onError(result)`, with the full list of `issues` |
+| throws             | Neither. The error is passed on.                  |
 
-| Action outcome                                   | Callback                                                         |
-| ------------------------------------------------ | ---------------------------------------------------------------- |
-| `ok(data)`                                       | `onSuccess(data)` receives the inferred payload.                 |
-| `fail.root`, `fail.fields`, or `fail.fromSchema` | `onError(result)` receives the full failure, including `issues`. |
-| Throw or rejection                               | The error propagates. Neither callback runs.                     |
-
-Each callback is optional. Two identical submissions each trigger their own callback. Rerenders trigger none.
-If a callback throws or rejects, the wrapped action rejects even if the server already saved the change.
+Both callbacks are optional. Rerenders never run them.
+The wrapped action waits for the callback and returns the original result.
+If a callback throws, the wrapped action throws too, even though the server may have saved the change.
 
 ### 6.2 Native submission
 
-The [todo buttons](e2e/app/app/todos/todo-buttons.tsx) use callbacks to update a notice outside the row.
-Callbacks require JavaScript. For an optional [native form submission](#73-native-submission), pass the Server Action directly to `useActionState` or `useActionForm`.
+Callbacks need JavaScript. If the form must also work before JavaScript loads, see [Action forms: native submission](#73-native-submission).
 
 ## 7. Action forms
 
-Use `useActionForm(schema, action, options?)` in a Client Component.
-Pass a [form data schema](#4-form-data) and a Server Action that accepts `(previous, formData)` and returns an [action result](#5-action-results).
-The hook sends the original `FormData` to the action. Check access and validate the submission on the server.
+`useActionForm(schema, action, options?)` connects a normal HTML form to a Zod schema and a Server Action.
+It validates in the browser, shows each error next to its field, and remembers the last saved data.
+You don't need `useState` for any of this.
 
-The browser holds the draft. The hook tracks validation errors, the current result, and the last successful save.
-You can render all three without `useState` or callbacks.
+Pass a [form data schema](#4-form-data) and a Server Action with the signature `(previous, formData)` that returns an [action result](#5-action-results).
+The server still receives the original `FormData`, so always validate and check access there too.
 
-This editor starts with `todo`. After [`saveTodo`](e2e/app/app/todos/actions.ts) returns `ok(data)`, `form.saved` holds `data`.
-If the server trims spaces from the title, **Reset** restores the trimmed title.
+💡 **Example:** An editor for an existing todo.
 
 <!-- prettier-ignore -->
 ```tsx
@@ -579,29 +635,35 @@ import { todoOptions, todoSchema } from "./todo-schema";
 
 type Todo = { id: string; title: string; label: "home" | "work"; hours: number | null };
 
+// 💡 Bring your own component
 export function EditTodo({ todo }: { todo: Todo }) {
+	// 💡 Bind the todo ID to your Server Action
 	const save = saveTodo.bind(null, todo.id);
+	// 📦 `todoOptions` reads `hours` the same way the server does
 	const form = useActionForm(todoSchema, save, todoOptions);
+	// 📦 The data from the last successful save
 	const saved = form.saved ?? todo;
 
 	return (
+		// 📦 Sets the action, event handlers, and `noValidate`
 		<form {...form.props}>
 			<label>
 				Title
-				<input {...form.fieldProps("title")} required defaultValue={saved.title} />
+				{/* 📦 Sets `name`, `aria-invalid`, and `aria-describedby` */}
+				<input {...form.fieldProps("title")} defaultValue={saved.title} />
 			</label>
-			<p id={form.errorId("title")} aria-live="polite" style={{ minHeight: "1lh" }}>
+			<p id={form.errorId("title")} aria-live="polite">
 				{form.fieldErrors("title").join(" ")}
 			</p>
 			<label>
 				Estimated hours
-				<input {...form.fieldProps("hours")} type="number" step="any"
-					defaultValue={saved.hours ?? ""} />
+				<input {...form.fieldProps("hours")} type="number" step="any" defaultValue={saved.hours ?? ""} />
 			</label>
-			<p id={form.errorId("hours")} aria-live="polite" style={{ minHeight: "1lh" }}>
+			<p id={form.errorId("hours")} aria-live="polite">
 				{form.fieldErrors("hours").join(" ")}
 			</p>
 			<input type="hidden" name={form.fields.label} value={saved.label} />
+			{/* 📦 Errors that don't belong to a field */}
 			<p aria-live="polite">{form.rootErrors.join(" ")}</p>
 			<button disabled={form.isPending}>Save changes</button>
 			<button type="reset">Reset</button>
@@ -613,73 +675,62 @@ export function EditTodo({ todo }: { todo: Todo }) {
 
 ### 7.1 Validation and messages
 
-**Zod messages come first.** Keep `noValidate` from `form.props` so the browser cannot interrupt submission with its own `required` or `min` message.
-Define those rules in Zod even if the input has the matching HTML attributes.
-For example, `z.string().trim().min(1, "Enter a title.")` rejects blank text.
-`z.string()` alone accepts an empty string.
+Put every rule in Zod, such as `z.string().trim().min(1, "Enter a title.")`.
+`form.props` turns off the browser's own validation popups, so your Zod messages are the only ones users see.
 
-The hook checks the whole form when you leave a field. It shows errors for fields you have left.
-While an error is visible, edits recheck the form. Submit shows every field's messages.
-The hook runs Zod even when another field fails [decoding](#43-options). Use `fieldErrors` to display all messages in order.
-If validation fails, the hook skips the request and both [action callbacks](#6-action-callbacks).
+Errors appear when the user leaves a field, and for all fields on submit.
+While an error is visible, it updates as the user types.
+If validation fails, nothing is sent to the server.
 
-A browser can report an unfinished number such as `-` as an empty string.
-If Zod accepts the empty value, the hook checks `validity.badInput` and shows the browser's message for that field.
-Deleting the number still clears a nullable value. Other HTML constraints alone do not block the hook.
+| API                        | What it does                                                                             |
+| -------------------------- | ---------------------------------------------------------------------------------------- |
+| `props`                    | Spread on `<form>`. Sets the action, event handlers, and `noValidate`.                   |
+| `fields`                   | Typed [field names](#42-field-rules) for the `name` attribute.                           |
+| `fieldProps(name, props?)` | Sets `name`, `aria-invalid`, and `aria-describedby`. Merges your own `aria-describedby`. |
+| `errorId(name)`            | The ID for the field's error element.                                                    |
+| `fieldError(name)`         | The first visible error, or `undefined`.                                                 |
+| `fieldErrors(name)`        | All visible errors for the field.                                                        |
+| `rootErrors`               | Errors for the whole form, and errors for fields the schema doesn't know.                |
 
-| API                        | Behavior                                                                                                              |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `props`                    | Spread on the form to set its action, ref, event handlers, and `noValidate`.                                          |
-| `fields`                   | Gives you the [field names](#42-field-rules) for native controls.                                                     |
-| `fieldProps(name, props?)` | Sets `name`, `aria-invalid`, and `aria-describedby`. Pass `{ "aria-describedby": "title-help" }` to keep a help link. |
-| `errorId(name)`            | Returns the ID for the field's error message, unique to this form.                                                    |
-| `fieldError(name)`         | Returns the first visible message or `undefined`.                                                                     |
-| `fieldErrors(name)`        | Returns all visible messages for the field, including nested issues.                                                  |
-| `rootErrors`               | Lists form errors and issues whose paths have no matching schema field.                                               |
-
-Server field errors stay visible until the user edits that field. Server root errors stay until the next submit or reset.
-For numeric inputs, pass the same [`locale` and `nativeNumbers`](#43-options) on both sides.
+Server errors for a field stay until the user edits that field.
+For number fields, pass the same [`locale` and `nativeNumbers`](#43-options) here and on the server.
 
 ### 7.2 Submission and reset
 
-`form.isPending` stays true while the action runs. The hook ignores repeat submissions during that time.
+`form.isPending` is `true` while the action runs. Extra submits during that time are ignored.
 
-| Property      | What to use it for                        | After a failed save or reset                                            |
-| ------------- | ----------------------------------------- | ----------------------------------------------------------------------- |
-| `form.result` | Show feedback for the current submission. | Holds the server error. A local rejection or reset clears it to `null`. |
-| `form.saved`  | Read the data from the last `ok(data)`.   | Keeps the last successful data. It starts as `undefined`.               |
+| Property      | Holds                                                  |
+| ------------- | ------------------------------------------------------ |
+| `form.result` | The result of the current submission, or `null`.       |
+| `form.saved`  | The data from the last `ok(data)`. Starts `undefined`. |
 
-During a request, `form.result` is `null` and `form.saved` keeps its previous value.
-Use [callbacks](#6-action-callbacks) for one-time work such as closing a dialog.
+If a save fails, the user's input stays in the form.
+If it succeeds, the form resets to its new default values.
+So pass the saved data to `defaultValue` in an editor, as in the [todo form](examples/todo-app/app/todos/todo-form.tsx), and keep the empty defaults in a "create" form.
+If the editor can switch between records, give it a `key`, such as `<EditTodo key={todo.id} todo={todo} />`.
 
-A failed save leaves the draft in place. On success, the hook resets the controls after React applies the new defaults.
-For an editor, pass the saved fields to `defaultValue` and `defaultChecked`, as in the [todo form](e2e/app/app/todos/todo-form.tsx).
-If the editor can switch records, render `<EditTodo key={todo.id} todo={todo} />` to start each record with its own defaults.
-For a creation form, keep the initial defaults to start a fresh record after each save.
-
-`reset()` and a reset button clear feedback. Neither cancels a save in progress.
-If you click **Reset** during a save, the form first shows the previous defaults. When the save finishes, the saved values become the new defaults.
-Newer edits stay visible until the next reset. The hook hides stale server errors for fields you changed.
+`reset()` or a reset button clears messages but doesn't cancel a save that is already running.
 
 ### 7.3 Native submission
 
-Plan for JavaScript. Client validation, callbacks, and draft protection run after hydration.
-A form that appears in the initial HTML can still post directly to a Server Action. The optional `permalink` goes to `useActionState`.
-The [workspace](e2e/app/app/workspace/page.tsx) and [new todo](e2e/app/app/todos/new/page.tsx) pages support direct posts.
-The example list and edit pages need JavaScript to reveal their content.
-
-For a native POST, return only fields that are safe to display. The [todo action](e2e/app/app/todos/actions.ts) returns the draft alongside a failure.
-If you need to preserve incomplete numbers without JavaScript, use `type="text"` and `inputMode="decimal"` so the server receives the original text.
+Plan for JavaScript: browser validation, callbacks, and keeping the draft only work after the page loads.
+A form in the initial HTML can still post directly to the Server Action, as on the [workspace](examples/todo-app/app/workspace/page.tsx) and [new todo](examples/todo-app/app/todos/new/page.tsx) pages.
+In that case, the server's response replaces the page, so return any values the form should show again.
 
 ## 8. Cache helpers
 
-Import the helpers from `nextjs-plus/cache` on the server.
-Enable [Cache Components](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheComponents) in `next.config.ts` to use `"use cache"`.
+With `"use cache"`, each write must refresh every cached read that shows the changed data.
+These helpers name cache tags with typed functions, so reads and writes can't drift apart.
+They can also check access before every cached read.
+
+Import them from `nextjs-plus/cache` on the server.
+To use `"use cache"`, enable [Cache Components](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheComponents) in `next.config.ts`.
 
 ### 8.1 Define tags
 
-Use `tag()` for a fixed name and `tag(fn)` when the name depends on arguments.
-The function returns a string, a finite number, or a nonempty tuple of those values.
+Use `tag()` for a fixed tag and `tag(fn)` for a tag that depends on arguments.
+
+💡 **Example:** The todo app tags its examples, each workspace, each filtered list, and each todo.
 
 <!-- prettier-ignore -->
 ```ts
@@ -696,23 +747,20 @@ export const tags = defineCacheTags({
 tags.examples; // "examples"
 tags.todos("42"); // "todos:42"
 tags.todo("a:b", "c"); // "todo:a%3Ab:c"
-tags.todo("a", "b:c"); // "todo:a:b%3Ac"
 ```
 
-Pass a plain object to `defineCacheTags`. Tag names accept `A-Z`, `a-z`, `0-9`, `-`, and `_`.
-For a tag named `__proto__`, use the computed key `["__proto__"]`.
-Pass raw values. The builder encodes each part separately and rejects empty names, strings, and tuples.
-A number and its string form produce the same tag. Keep secrets out of tags.
-
-The builder throws `RangeError` if a tag exceeds 256 characters after encoding, including the name and separators.
-Use a bounded ID or a digest of the full identity for long values. Truncating a value can make two tags collide.
-If user input determines a tag, build it before committing the write. Invalidate it only after the write succeeds.
+- Tag names may use letters, digits, `-`, and `_`.
+- The function returns a string, a number, or a list of them. Each part is encoded on its own, so tags can't collide.
+- A tag can be at most 256 characters long. For long values, use a short ID or a hash.
+- Tags aren't secret. Don't put private data in them.
 
 ### 8.2 Check access before a cached read
 
-`gated(guard, query)` passes the query arguments to the guard on every call, including cache hits.
-The guard can ignore trailing arguments or take none. It must throw to deny access and return nothing on success.
-The wrapper waits for the guard and propagates errors and redirects.
+A cached result skips the code inside the function, including any access check.
+`gated(guard, query)` runs the guard on every call, even when the result comes from the cache.
+The guard gets the same arguments as the query. It should throw, for example with `notFound()`, to deny access.
+
+💡 **Example:** Only members of a workspace can read its todos.
 
 <!-- prettier-ignore -->
 ```ts
@@ -721,40 +769,40 @@ import { cacheTags, gated } from "nextjs-plus/cache";
 import { getWorkspace } from "../workspace/store";
 import { tags } from "./tags";
 
+// 💡 Bring your own access check. Throw, here with `notFound()`, to deny access.
 async function requireAccess(workspaceId: string, viewerId: string) {
 	const workspace = await getWorkspace();
 	if (workspace?.id !== workspaceId || workspace.userId !== viewerId) notFound();
 }
 
+// 💡 Bring your own cached query. Keep it private.
 async function readTodo(workspaceId: string, viewerId: string, id: string) {
 	"use cache";
+	// 📦 Tag the result so a write can refresh it
 	cacheTags(tags.todo(workspaceId, id));
 	return loadTodo(workspaceId, viewerId, id);
 }
 
+// 📦 Export only the guarded version
 export const queries = {
 	todo: gated(requireAccess, readTodo),
 };
 ```
 
-Keep `readTodo` private. Call `queries.todo` outside any `"use cache"` scope so a cached caller cannot skip the guard.
-Read the session outside the cache and check that the viewer can access the requested workspace.
-Pass IDs as primitive values. If you pass an object, the guard and query share that reference.
-Changing it while the guard runs can make the query read a different resource.
-The [workspace store](e2e/app/app/workspace/store.ts) uses the same guard for lists and individual todos.
-
-Next.js uses the [cached function's arguments](https://nextjs.org/docs/app/api-reference/directives/use-cache#cache-keys) to distinguish results.
-Include the viewer ID if two members see different data. Both results can share a tag so one edit refreshes both.
+Call `queries.todo` outside any `"use cache"` function, so the guard always runs.
+Pass IDs as plain strings or numbers, not objects.
+If members see different data, include the viewer ID in the arguments so each gets their own cache entry.
 
 ### 8.3 Refresh related views
 
-Call `updateTags` in a Server Action after the write succeeds.
-Attach `tags.list(workspaceId, label)` to each filtered list. For a combined list, attach both label tags as the [todo app](e2e/app/app/workspace/store.ts) does.
-If you use `tags.todos(workspaceId)` for the combined list instead, include that tag in every update too.
-For a move, save the old label before the write. Use the committed todo to identify the new list.
+After a write succeeds, call `updateTags` in the Server Action with every tag that shows the changed data.
+
+💡 **Example:** Save a todo that may have moved to another list.
 
 <!-- prettier-ignore -->
 ```ts
+// 💡 In your Server Action, after the write succeeds
+// 📦 Refresh the todo, its new list, and its old list. `false` is skipped.
 updateTags(
 	tags.todo(workspaceId, saved.id),
 	tags.list(workspaceId, saved.label),
@@ -762,56 +810,47 @@ updateTags(
 );
 ```
 
-| Call                                          | Effect                                                                                                                                                                   |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `cacheTags(...tags)`                          | Attaches the tags to the current cached result in one [`cacheTag`](https://nextjs.org/docs/app/api-reference/functions/cacheTag) call.                                   |
-| `updateTags(...tags)`                         | Calls [`updateTag`](https://nextjs.org/docs/app/api-reference/functions/updateTag) for each tag. The next read waits for fresh data.                                     |
-| `revalidateTags({ profile: "max" }, ...tags)` | Calls [`revalidateTag`](https://nextjs.org/docs/app/api-reference/functions/revalidateTag) for each tag. The next visit can serve stale data while Next.js refreshes it. |
+| Call                                          | What it does                                                                                                                                                                                                                                   |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cacheTags(...tags)`                          | Tags the current cached result. Wraps [`cacheTag`](https://nextjs.org/docs/app/api-reference/functions/cacheTag).                                                                                                                              |
+| `updateTags(...tags)`                         | The next read waits for fresh data. Wraps [`updateTag`](https://nextjs.org/docs/app/api-reference/functions/updateTag).                                                                                                                        |
+| `revalidateTags({ profile: "max" }, ...tags)` | The next read may get old data while Next.js refreshes it. Wraps [`revalidateTag`](https://nextjs.org/docs/app/api-reference/functions/revalidateTag). Use it in [Route Handlers](https://nextjs.org/docs/app/getting-started/route-handlers). |
 
-In a [Route Handler](e2e/app/app/api/todos/route.ts), use `revalidateTags` with a profile name.
-For immediate expiration, pass `{ profile: { expire: 0 } }`.
-
-All three helpers accept tags from `defineCacheTags`. TypeScript rejects plain strings.
-Each call skips `false`, `null`, `undefined`, `""`, and `0`, removes duplicates, and skips empty batches.
-In development, the helpers warn about duplicates.
-`cacheTags` throws `RangeError` before registering any tags if a call contains more than 128 distinct tags.
-For a list that can grow beyond this limit, tag the collection and refresh it on every relevant write.
+All three accept only tags from `defineCacheTags`, not plain strings.
+They skip `false`, `null`, `undefined`, `""`, and `0`, and remove duplicates.
+`cacheTags` accepts at most 128 tags per call. For larger lists, tag the whole collection instead.
 
 ## Development
 
-With Node.js 26 and npm, run the [todo app](e2e/app/app/todos) from the repository root.
+With Node.js 26 and npm, run the [todo app](examples/todo-app/app/todos) from the repository root:
 
 ```sh
 npm ci
 npm run e2e:prepare
-npm run dev -w e2e/app
+npm run dev -w examples/todo-app
 ```
 
-Open the [filtered list](http://localhost:3000/todos?status=open&page=2&labels=home&labels=work).
-Select **Done** to switch from **Buy milk** on page 2 to **Water the plants** on page 1.
-The URL keeps both labels.
+Then open the [filtered list](http://localhost:3000/todos?status=open&page=2&labels=home&labels=work).
+Choose **New workspace** to get your own copy of the list, where you can add, edit, complete, and delete todos.
+Workspaces live in server memory for one hour or until the server restarts.
 
-Choose **New workspace** to try **Complete** and **Delete** on a private copy of the list.
-Choose **New todo** to add an item. Open its title to rename it, estimate hours, or move it to another list.
-The example keeps each workspace in server memory for one hour or until the server restarts.
-
-After library changes, run `npm run e2e:prepare` again to refresh the packed copy.
+After changing the library, run `npm run e2e:prepare` again.
 The [contributor guide](CONTRIBUTING.md) covers tests, supported versions, and releases.
 
 ## Roadmap
 
-| Planned API          | Purpose                                                              |
-| -------------------- | -------------------------------------------------------------------- |
-| Pagination           | Calculate offsets and handle pages that disappear after a deletion.  |
-| Drizzle and Postgres | Map constraint violations to field errors.                           |
-| ESLint plugin        | Flag missing cache tags and accidental exports of unguarded queries. |
+| Planned              | Purpose                                                           |
+| -------------------- | ----------------------------------------------------------------- |
+| Pagination           | Calculate offsets and handle pages that disappear after a delete. |
+| Drizzle and Postgres | Turn database constraint errors into field errors.                |
+| ESLint plugin        | Flag missing cache tags and exported queries without a guard.     |
 
 ## Design principles
 
-We review each public API in the [todo app](e2e/app/app) against these criteria.
+We test each public API in the [todo app](examples/todo-app/app) against these rules:
 
-- Design client features for JavaScript. Keep native fallbacks when they need little code and no changes to the public API.
-- Each helper solves a recurring App Router or React problem and imports only the dependencies it needs.
-- TypeScript infers types from application code. Filters, forms, and Server Actions can share Zod fields.
-- Callers can override defaults and use `searchParams`, `useActionState`, and `"use cache"` directly.
-- Unit tests cover behavior. Type tests check inference and invalid calls. Playwright tests exercise the packaged library in Next.js.
+- Build for JavaScript, but keep a no-JavaScript fallback when it is cheap and doesn't change the API.
+- Each helper solves a common App Router or React problem and imports only what it needs.
+- TypeScript infers types from your code. Filters, forms, and Server Actions can share Zod fields.
+- You can always skip a helper and use `searchParams`, `useActionState`, or `"use cache"` directly.
+- Unit tests cover behavior, type tests cover inference, and Playwright tests run the packaged library in Next.js.

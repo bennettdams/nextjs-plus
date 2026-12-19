@@ -13,7 +13,7 @@ export default defineConfig({
   projects: browsers.map((browserName) => ({ name: browserName, use: { browserName } })),
   webServer: {
     command: "npm run start -- --hostname 127.0.0.1 --port 3210",
-    cwd: fileURLToPath(new URL("./app/", import.meta.url)),
+    cwd: fileURLToPath(new URL("../examples/todo-app/", import.meta.url)),
     url: baseURL + "/todos",
     reuseExistingServer: false,
   },

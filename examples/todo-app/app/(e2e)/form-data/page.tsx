@@ -1,9 +1,9 @@
-import { routes } from "../routes";
+import { e2eRoutes } from "../routes";
 import { fields } from "./schema";
 
 export default function Page() {
   return (
-    <form method="post" action={routes.formDataApi.href()} encType="multipart/form-data">
+    <form method="post" action={e2eRoutes.formDataApi.href()} encType="multipart/form-data">
       <label>
         Done
         <input name={fields.done} type="checkbox" />

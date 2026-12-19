@@ -28,17 +28,17 @@ export default defineConfig(
     },
   },
   {
-    files: ["src/**/*.{ts,tsx}", "e2e/app/app/**/*.{ts,tsx}"],
+    files: ["src/**/*.{ts,tsx}", "examples/todo-app/app/**/*.{ts,tsx}"],
     extends: [hooks.configs.flat.recommended],
   },
   {
-    files: ["e2e/app/app/**/*.{ts,tsx}"],
+    files: ["examples/todo-app/app/**/*.{ts,tsx}"],
     extends: [next.configs["core-web-vitals"]],
-    settings: { next: { rootDir: "e2e/app" } },
+    settings: { next: { rootDir: "examples/todo-app" } },
   },
   {
-    files: ["e2e/app/app/**/*.{ts,tsx}", "e2e/app/next.config.ts"],
-    ignores: ["e2e/app/app/routes.ts"],
+    files: ["examples/todo-app/app/**/*.{ts,tsx}", "examples/todo-app/next.config.ts"],
+    ignores: ["examples/todo-app/app/routes.ts", "examples/todo-app/app/(e2e)/routes.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",

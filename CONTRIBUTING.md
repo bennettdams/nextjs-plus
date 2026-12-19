@@ -10,7 +10,7 @@ When you edit the README, follow the [required README structure](AGENTS.md#readm
 ## Local setup
 
 Use Node.js 26 and npm from the repository root. The root package is the
-library. The private workspace in `e2e/app` is the Next.js consumer. Both
+library. The private workspace in `examples/todo-app` is the Next.js consumer. Both
 use one lockfile. Listing `.` in the workspace list lets Changesets discover
 the library as well as the app.
 
@@ -48,8 +48,12 @@ path to catch accidental use of the root workspace link and verifies that
 a deep import fails. The app builds against the shipped files. Playwright
 starts and stops the production server on `127.0.0.1:3210`.
 
+The app is also the example that library users read. Put pages, endpoints and
+hooks that only the tests need in the `app/(e2e)` route group, and route type
+tests in `tests/types/app`. Keep the rest of the app realistic.
+
 For interactive work run `npm run e2e:prepare` and then
-`npm run dev -w e2e/app`. Open [the todo list](http://localhost:3000/todos).
+`npm run dev -w examples/todo-app`. Open [the todo list](http://localhost:3000/todos).
 Refresh the packed copy after changing library code. The app intentionally
 doesn't follow the library's watch output.
 

@@ -53,10 +53,10 @@ jobs:
       - run: npm ci
       - name: Test earlier Next.js, React and Zod releases
         if: matrix.peers == 'earlier'
-        run: npm install --no-save next@16.4 react@19.0 react-dom@19.0 zod@4.4 -w e2e/app
+        run: npm install --no-save next@16.4 react@19.0 react-dom@19.0 zod@4.4 -w examples/todo-app
       - name: Test the latest supported majors
         if: matrix.peers == 'latest'
-        run: npm install --no-save next@16 react@19 react-dom@19 zod@4 -w e2e/app
+        run: npm install --no-save next@16 react@19 react-dom@19 zod@4 -w examples/todo-app
       - name: Run Chromium
         if: github.event_name == 'pull_request' || matrix.peers != 'locked'
         run: |

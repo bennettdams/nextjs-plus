@@ -13,7 +13,7 @@
   },
   "include": [
     "src",
-    "e2e/app/.next/types/routes.d.ts",
+    "examples/todo-app/.next/types/routes.d.ts",
     "tsdown.config.ts",
     "e2e/playwright.config.ts",
     "e2e/tests"

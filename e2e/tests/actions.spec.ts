@@ -215,13 +215,13 @@ test("a rejected edit and a write in another workspace leave a warm detail intac
   const heading = page.getByRole("heading");
   await expect(heading).toHaveText("Buy milk");
   const detail = page.url();
-  const revision = await heading.getAttribute("data-revision");
+  const revision = await heading.getAttribute("data-test-revision");
   expect(revision).toBeTruthy();
   await page.getByLabel("Title").fill("Water the plants");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("This title is already in use.")).toBeVisible();
   await page.reload();
-  await expect(heading).toHaveAttribute("data-revision", revision!);
+  await expect(heading).toHaveAttribute("data-test-revision", revision!);
   await expect(page.getByLabel("Title")).toHaveValue("Buy milk");
 
   await start(page, "Second");
@@ -231,7 +231,7 @@ test("a rejected edit and a write in another workspace leave a warm detail intac
   await expect(heading).toHaveText("Todo unavailable.");
   await context.addCookies(original);
   await page.reload();
-  await expect(heading).toHaveAttribute("data-revision", revision!);
+  await expect(heading).toHaveAttribute("data-test-revision", revision!);
   await page.goto(open);
   await expect(page.getByRole("button", { name: "Complete" })).toBeVisible();
   await page.getByRole("button", { name: "Delete" }).click();
@@ -250,21 +250,21 @@ test("revoking a viewer denies a warm detail while the other viewer keeps access
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toHaveText("Buy milk");
   const detail = page.url();
-  const authorRevision = await heading.getAttribute("data-revision");
+  const authorRevision = await heading.getAttribute("data-test-revision");
   expect(authorRevision).toBeTruthy();
   await page.reload();
-  await expect(heading).toHaveAttribute("data-revision", authorRevision!);
+  await expect(heading).toHaveAttribute("data-test-revision", authorRevision!);
 
   // The second member can run the same query but cannot see the author's row.
   expect((await page.request.post("/api/membership")).status()).toBe(204);
   const member = await context.cookies();
   await page.reload();
   await expect(heading).toHaveText("Todo unavailable.");
-  const memberRevision = await heading.getAttribute("data-revision");
+  const memberRevision = await heading.getAttribute("data-test-revision");
   expect(memberRevision).toBeTruthy();
   expect(memberRevision).not.toBe(authorRevision);
   await page.reload();
-  await expect(heading).toHaveAttribute("data-revision", memberRevision!);
+  await expect(heading).toHaveAttribute("data-test-revision", memberRevision!);
 
   await context.addCookies(author);
   expect((await page.request.delete("/api/membership")).status()).toBe(204);
@@ -280,7 +280,7 @@ test("revoking a viewer denies a warm detail while the other viewer keeps access
   await context.addCookies(member);
   await page.reload();
   await expect(heading).toHaveText("Todo unavailable.");
-  await expect(heading).toHaveAttribute("data-revision", memberRevision!);
+  await expect(heading).toHaveAttribute("data-test-revision", memberRevision!);
 });
 
 test("profiled revalidation refreshes the prerendered page and subsequent revisions", async ({
@@ -288,7 +288,7 @@ test("profiled revalidation refreshes the prerendered page and subsequent revisi
   browserName,
 }) => {
   test.skip(browserName !== "chromium", "All projects share the same prerendered page and tag.");
-  expect((await page.request.post("/api/todos")).status()).toBe(401);
+  expect((await page.request.post("/api/examples")).status()).toBe(401);
   await start(page);
   await page.goto("/examples");
   const revision = page.getByText(/^Revision /);
@@ -296,7 +296,7 @@ test("profiled revalidation refreshes the prerendered page and subsequent revisi
     const before = await revision.innerText();
     await page.reload();
     await expect(revision).toHaveText(before);
-    expect((await page.request.post("/api/todos")).status()).toBe(204);
+    expect((await page.request.post("/api/examples")).status()).toBe(204);
     await expect
       .poll(async () => {
         await page.reload();

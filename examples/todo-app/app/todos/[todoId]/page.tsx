@@ -16,7 +16,7 @@ async function Detail(props: PageProps<"/todos/[todoId]">) {
   const todo = detail?.todo;
   return (
     <>
-      <h1 data-revision={detail?.revision}>
+      <h1 data-test-revision={detail?.revision}>
         {todo?.title ?? (session ? "Todo unavailable." : decodeURIComponent(todoId))}
       </h1>
       {todo && (

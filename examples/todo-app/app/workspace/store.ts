@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { cacheTags, gated } from "nextjs-plus/cache";
+import { testRevision } from "../(e2e)/test-revision";
 import { labels } from "../todos/filters";
 import { tags, type Label } from "../todos/tags";
 
@@ -22,8 +23,8 @@ type Todo = {
 type Workspace = { id: string; name: string; members: Set<string>; todos: Todo[] };
 type Session = { workspaceId: string; userId: string };
 
-// The single-process test server can load the pages in separate bundles.
-// Share the fixture across requests, but give each browser a fresh copy.
+// A stand-in for your database. Next.js can load pages in separate bundles,
+// so keep the data on globalThis to share it across all of them.
 const store = globalThis as typeof globalThis & {
   sessions?: Map<string, Session>;
   workspaces?: Map<string, Workspace>;
@@ -31,7 +32,7 @@ const store = globalThis as typeof globalThis & {
 const sessions = (store.sessions ??= new Map<string, Session>());
 const workspaces = (store.workspaces ??= new Map<string, Workspace>());
 
-async function signIn(workspaceId: string, userId: string) {
+export async function signIn(workspaceId: string, userId: string) {
   const session = randomUUID();
   sessions.set(session, { workspaceId, userId });
   setTimeout(() => sessions.delete(session), 3_600_000).unref();
@@ -61,21 +62,6 @@ export async function getWorkspace() {
   return { ...workspace, userId: session.userId } as const;
 }
 
-// Give the browser a second identity in its own fixture, without accepting IDs from the client.
-export async function addViewer() {
-  const workspace = await getWorkspace();
-  if (!workspace || workspace.members.size > 1) return false;
-  const userId = randomUUID();
-  workspace.members.add(userId);
-  await signIn(workspace.id, userId);
-  return true;
-}
-
-export async function revokeViewer() {
-  const workspace = await getWorkspace();
-  return workspace?.members.delete(workspace.userId) ?? false;
-}
-
 async function requireAccess(workspaceId: string, viewerId: string) {
   const workspace = await getWorkspace();
   if (workspace?.id !== workspaceId || workspace.userId !== viewerId) notFound();
@@ -102,8 +88,7 @@ async function readTodo(workspaceId: string, viewerId: string, id: string) {
   cacheTags(tags.todo(workspaceId, id));
   const todos = await loadTodos(workspaceId, viewerId);
   const todo = todos.find((item) => item.id === id);
-  // A new revision lets the browser tests detect invalidation even if the data is unchanged.
-  return { todo, revision: randomUUID() };
+  return { todo, revision: testRevision() };
 }
 
 export const queries = {

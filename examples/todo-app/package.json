@@ -1,5 +1,5 @@
 {
-  "name": "@nextjs-plus/e2e",
+  "name": "@nextjs-plus/todo-app",
   "version": "0.0.0",
   "private": true,
   "scripts": {

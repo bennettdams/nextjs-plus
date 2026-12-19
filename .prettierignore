@@ -5,7 +5,7 @@ dist
 playwright-report
 test-results
 package-lock.json
-e2e/app/next-env.d.ts
+examples/todo-app/next-env.d.ts
 features-nextjs-plus.md
 CHANGELOG.md
 

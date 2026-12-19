@@ -50,17 +50,17 @@
   "scripts": {
     "build": "tsdown",
     "dev": "tsdown --watch",
-    "typecheck": "next typegen e2e/app && tsc --noEmit",
-    "lint": "next typegen e2e/app && eslint . --max-warnings 0",
+    "typecheck": "next typegen examples/todo-app && tsc --noEmit",
+    "lint": "next typegen examples/todo-app && eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:unit": "vitest run tests/unit",
-    "test:types": "tsc -p tests/types && tsc -p tests/types/pages-only",
+    "test:types": "next typegen examples/todo-app && tsc -p tests/types && tsc -p tests/types/app && tsc -p tests/types/pages-only",
     "test": "npm run build && npm run typecheck && npm run test:types && npm run test:unit",
     "check:package": "publint --strict && attw --pack --profile esm-only",
     "check": "npm run format:check && npm test && npm run lint && npm run check:package",
     "e2e:prepare": "npm run build && node scripts/prepare-e2e.mjs",
-    "e2e:build": "npm run e2e:prepare && npm run build -w e2e/app && tsc -p e2e/app --noEmit false --declaration --emitDeclarationOnly --incremental false --outDir .pack/e2e-types",
+    "e2e:build": "npm run e2e:prepare && npm run build -w examples/todo-app && tsc -p examples/todo-app --noEmit false --declaration --emitDeclarationOnly --incremental false --outDir .pack/e2e-types",
     "test:e2e": "npm run e2e:build && playwright test --config e2e/playwright.config.ts --project=chromium",
     "test:e2e:all": "npm run e2e:build && playwright test --config e2e/playwright.config.ts",
     "changeset": "changeset",
@@ -93,7 +93,7 @@
   },
   "workspaces": [
     ".",
-    "e2e/app"
+    "examples/todo-app"
   ],
   "packageManager": "npm@11.20.0",
   "dependencies": {

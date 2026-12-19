@@ -2,8 +2,8 @@ import Link from "next/link";
 import type { useRouter } from "next/navigation";
 import type { NextRequest } from "next/server";
 import { route } from "nextjs-plus/routes";
-import { filters } from "./app/todos/filters";
-import { routes } from "./app/routes";
+import { filters } from "../../../examples/todo-app/app/todos/filters";
+import { routes } from "../../../examples/todo-app/app/routes";
 
 declare const router: ReturnType<typeof useRouter>;
 declare const props: PageProps<"/todos/[todoId]">;

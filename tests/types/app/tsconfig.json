@@ -1,0 +1,13 @@
+{
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx"
+  },
+  "include": [
+    "*.tsx",
+    "../../../examples/todo-app/.next/types/routes.d.ts",
+    "../../../examples/todo-app/.next/types/link.d.ts"
+  ]
+}

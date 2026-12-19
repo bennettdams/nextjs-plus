@@ -27,7 +27,7 @@ const [{ filename }] = JSON.parse(output);
 // npm ci provides the app's dependencies. A package in the app's own
 // node_modules takes precedence over the workspace link. Replace that copy
 // entirely so files removed from the latest build can't survive a rerun.
-const target = resolve("e2e/app/node_modules/nextjs-plus");
+const target = resolve("examples/todo-app/node_modules/nextjs-plus");
 rmSync(target, { recursive: true, force: true });
 mkdirSync(target, { recursive: true });
 // npm puts every file under package/ inside the archive. Strip that prefix
@@ -36,7 +36,7 @@ execFileSync("tar", ["-xzf", resolve(packDir, filename), "-C", target, "--strip-
 
 // Resolve from the app's location and follow symlinks. Fail before Next.js
 // builds if the public import points anywhere except the unpacked copy.
-const fromApp = createRequire(resolve("e2e/app/package.json"));
+const fromApp = createRequire(resolve("examples/todo-app/package.json"));
 for (const entry of [
   "actions",
   "actions/client",
