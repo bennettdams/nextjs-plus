@@ -152,11 +152,19 @@ Each helper works on its own, so you can adopt one at a time.
    updateTags(tags.todo("w1", "42"));
    ```
 
-## Requirements
+## Installation
+
+```sh
+npm install nextjs-plus
+```
+
+### Requirements
 
 This is a prototype. It needs Next.js 16 (any version except [16.0.11](#22-path-parameters)), React 19, and Zod `^4.4.0`.
 Features that run in the browser need JavaScript.
 To see every helper working together, [run the todo app](#development).
+
+## Features
 
 ## 1. Search params
 
