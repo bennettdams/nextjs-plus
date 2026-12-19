@@ -1,19 +1,22 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { revalidatePath } from "next/cache";
 import { fail, ok } from "nextjs-plus/actions";
+import { updateTags } from "nextjs-plus/cache";
 import { parseFormData } from "nextjs-plus/form-data";
 import { z } from "zod";
-import { routes } from "../routes";
 import { getWorkspace } from "../workspace/store";
+import { tags, type Label } from "./tags";
 import { changeSchema, todoFields, todoOptions, todoSchema } from "./todo-schema";
 
 const changeWithAuthor = changeSchema.extend({ authorId: z.uuid() });
 
-function refreshTodo(todoId: string) {
-  revalidatePath(routes.todos.href());
-  revalidatePath(routes.todo.href({ todoId }));
+function refreshTodo(workspaceId: string, todo: { id: string; label: Label }, previous?: Label) {
+  updateTags(
+    tags.todo(workspaceId, todo.id),
+    tags.list(workspaceId, todo.label),
+    previous && previous !== todo.label && tags.list(workspaceId, previous),
+  );
 }
 
 export async function changeTodo(_previous: unknown, form: FormData) {
@@ -31,9 +34,9 @@ export async function changeTodo(_previous: unknown, form: FormData) {
   if (intent === "complete") {
     todo.status = "done";
   } else {
-    workspace.todos = workspace.todos.filter((item) => item !== todo);
+    workspace.todos.splice(workspace.todos.indexOf(todo), 1);
   }
-  refreshTodo(todoId);
+  refreshTodo(workspace.id, todo);
   return ok({ intent });
 }
 
@@ -72,10 +75,15 @@ export async function saveTodo(id: string | null, _previous: unknown, form: Form
   const { title, label, authorId } = parsed.data;
   const todo = workspace.todos.find((item) => item.id === id && item.authorId === authorId);
   if (id !== null && !todo) return reject(fail.root("Todo unavailable."));
-  if (workspace.todos.some((item) => item !== todo && item.title === title)) {
+  if (
+    workspace.todos.some(
+      (item) => item.authorId === authorId && item !== todo && item.title === title,
+    )
+  ) {
     return reject(fail.fields({ title: ["This title is already in use."] }));
   }
 
+  const previousLabel = todo?.label;
   const hours = parsed.data.hours ?? null;
   const saved = todo ?? {
     id: randomUUID(),
@@ -87,6 +95,6 @@ export async function saveTodo(id: string | null, _previous: unknown, form: Form
   };
   if (todo) Object.assign(todo, { title, label, hours });
   else workspace.todos.push(saved);
-  refreshTodo(saved.id);
+  refreshTodo(workspace.id, saved, previousLabel);
   return ok({ id: saved.id, title, label, hours });
 }

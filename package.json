@@ -26,6 +26,10 @@
       "types": "./dist/actions/client/index.d.ts",
       "default": "./dist/actions/client/index.js"
     },
+    "./cache": {
+      "types": "./dist/cache/index.d.ts",
+      "default": "./dist/cache/index.js"
+    },
     "./form-data": {
       "types": "./dist/form-data/index.d.ts",
       "default": "./dist/form-data/index.js"

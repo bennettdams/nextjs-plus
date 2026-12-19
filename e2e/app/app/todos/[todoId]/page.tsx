@@ -1,19 +1,24 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { routes } from "../../routes";
-import { getWorkspace } from "../../workspace/store";
+import { getSession, queries } from "../../workspace/store";
+import { changeSchema } from "../todo-schema";
 import { TodoForm } from "../todo-form";
 
 async function Detail(props: PageProps<"/todos/[todoId]">) {
   const filters = await routes.todo.parseSearchParams(props);
   const { todoId } = await props.params;
-  const workspace = await getWorkspace();
-  const todo = workspace?.todos.find(
-    (item) => item.id === todoId && item.authorId === workspace.userId,
-  );
+  const session = await getSession();
+  const detail =
+    session && changeSchema.shape.todoId.safeParse(todoId).success
+      ? await queries.todo(session.workspaceId, session.userId, todoId)
+      : undefined;
+  const todo = detail?.todo;
   return (
     <>
-      <h1>{todo?.title ?? (workspace ? "Todo unavailable." : decodeURIComponent(todoId))}</h1>
+      <h1 data-revision={detail?.revision}>
+        {todo?.title ?? (session ? "Todo unavailable." : decodeURIComponent(todoId))}
+      </h1>
       {todo && (
         <TodoForm
           key={todo.id}

@@ -40,6 +40,7 @@ const fromApp = createRequire(resolve("e2e/app/package.json"));
 for (const entry of [
   "actions",
   "actions/client",
+  "cache",
   "form-data",
   "search-params",
   "search-params/client",
@@ -51,7 +52,7 @@ for (const entry of [
   );
   const source = readFileSync(fromApp.resolve(`nextjs-plus/${entry}`), "utf8");
   assert.equal(source.startsWith('"use client"'), entry.endsWith("/client"));
-  assert.equal(source.includes('import "server-only"'), entry === "actions");
+  assert.equal(source.includes('import "server-only"'), entry === "actions" || entry === "cache");
   // The same file must stay private when addressed through its dist path.
   assert.throws(() => fromApp.resolve(`nextjs-plus/dist/${entry}/index.js`), {
     code: "ERR_PACKAGE_PATH_NOT_EXPORTED",

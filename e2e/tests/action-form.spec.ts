@@ -39,6 +39,10 @@ test("create, correct a rejected edit, and move between filtered lists", async (
   await expect(status).toHaveText("Saved Call Sam");
   await expect(title).toHaveValue("");
 
+  // Warm the destination before the move, including its empty result.
+  await page.goto(work);
+  await expect(page.getByText("Personal")).toBeVisible();
+  await expect(page.getByRole("listitem")).toHaveCount(0);
   await page.goto(home);
   await page.getByRole("link", { name: "Call Sam" }).click();
   await expect(title).toHaveValue("Call Sam");

@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { routes } from "../routes";
-import { examples, getWorkspace } from "../workspace/store";
+import { examples, getWorkspace, queries } from "../workspace/store";
 import { StatusFilter } from "./status-filter";
 import { TodoButtons, TodoList } from "./todo-buttons";
 
 async function Results(props: PageProps<"/todos">) {
   const values = await routes.todos.parseSearchParams(props, { onInvalid: "fallback" });
   const workspace = await getWorkspace();
-  const todos = workspace?.todos ?? examples;
+  const label = values.labels?.length === 1 ? values.labels[0] : undefined;
+  const todos = workspace ? await queries.list(workspace.id, workspace.userId, label) : examples;
   const visible = todos.filter(
     (todo) =>
       (!values.q || todo.title.toLowerCase().includes(values.q.toLowerCase())) &&

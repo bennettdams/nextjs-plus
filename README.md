@@ -1,7 +1,7 @@
 # nextjs-plus
 
 Use the same Zod fields to read URL filters, build typed links, validate forms, and report Server Action errors in the Next.js App Router.
-Each helper works on its own.
+Typed cache tags let you refresh the views affected by a write. Each helper works on its own.
 
 ## TL;DR
 
@@ -96,6 +96,18 @@ Each helper works on its own.
      <button disabled={form.isPending}>Create todo</button>
      <p role="status">{form.result?.status === "success" && "Saved"}</p>
    </form>;
+   ```
+
+8. **[Cache helpers](#8-cache-helpers)**
+
+   Use short IDs to refresh a list and a detail view when a Server Action creates a todo.
+
+   ```ts
+   const tags = defineCacheTags({
+     list: tag((workspaceId: string, label: "home" | "work") => [workspaceId, label]),
+     todo: tag((workspaceId: string, id: string) => [workspaceId, id]),
+   });
+   updateTags(tags.list(workspaceId, saved.label), tags.todo(workspaceId, saved.id));
    ```
 
 ## Requirements
@@ -427,6 +439,7 @@ Avoid line breaks and percent escapes such as `%22` in field names. A multipart 
 Import `ok` and `fail` from `nextjs-plus/actions` on the server.
 The [shared schema](e2e/app/app/todos/todo-schema.ts) defines the button fields. The action adds the author ID on the server.
 The [todo buttons](e2e/app/app/todos/todo-buttons.tsx) use React's `useActionState` to read the result of the [Server Action](e2e/app/app/todos/actions.ts).
+This example refreshes both paths. The todo app uses [cache tags](#83-refresh-related-views) to refresh only the affected lists and todo.
 
 <!-- prettier-ignore -->
 ```ts
@@ -658,6 +671,112 @@ The example list and edit pages need JavaScript to reveal their content.
 For a native POST, return only fields that are safe to display. The [todo action](e2e/app/app/todos/actions.ts) returns the draft alongside a failure.
 If you need to preserve incomplete numbers without JavaScript, use `type="text"` and `inputMode="decimal"` so the server receives the original text.
 
+## 8. Cache helpers
+
+Import the helpers from `nextjs-plus/cache` on the server.
+Enable [Cache Components](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheComponents) in `next.config.ts` to use `"use cache"`.
+
+### 8.1 Define tags
+
+Use `tag()` for a fixed name and `tag(fn)` when the name depends on arguments.
+The function returns a string, a finite number, or a nonempty tuple of those values.
+
+<!-- prettier-ignore -->
+```ts
+// app/todos/tags.ts
+import { defineCacheTags, tag } from "nextjs-plus/cache";
+
+export const tags = defineCacheTags({
+	examples: tag(),
+	todos: tag((workspaceId: string) => workspaceId),
+	list: tag((workspaceId: string, label: "home" | "work") => [workspaceId, label]),
+	todo: tag((workspaceId: string, id: string) => [workspaceId, id]),
+});
+
+tags.examples; // "examples"
+tags.todos("42"); // "todos:42"
+tags.todo("a:b", "c"); // "todo:a%3Ab:c"
+tags.todo("a", "b:c"); // "todo:a:b%3Ac"
+```
+
+Pass a plain object to `defineCacheTags`. Tag names accept `A-Z`, `a-z`, `0-9`, `-`, and `_`.
+For a tag named `__proto__`, use the computed key `["__proto__"]`.
+Pass raw values. The builder encodes each part separately and rejects empty names, strings, and tuples.
+A number and its string form produce the same tag. Keep secrets out of tags.
+
+The builder throws `RangeError` if a tag exceeds 256 characters after encoding, including the name and separators.
+Use a bounded ID or a digest of the full identity for long values. Truncating a value can make two tags collide.
+If user input determines a tag, build it before committing the write. Invalidate it only after the write succeeds.
+
+### 8.2 Check access before a cached read
+
+`gated(guard, query)` passes the query arguments to the guard on every call, including cache hits.
+The guard can ignore trailing arguments or take none. It must throw to deny access and return nothing on success.
+The wrapper waits for the guard and propagates errors and redirects.
+
+<!-- prettier-ignore -->
+```ts
+import { notFound } from "next/navigation";
+import { cacheTags, gated } from "nextjs-plus/cache";
+import { getWorkspace } from "../workspace/store";
+import { tags } from "./tags";
+
+async function requireAccess(workspaceId: string, viewerId: string) {
+	const workspace = await getWorkspace();
+	if (workspace?.id !== workspaceId || workspace.userId !== viewerId) notFound();
+}
+
+async function readTodo(workspaceId: string, viewerId: string, id: string) {
+	"use cache";
+	cacheTags(tags.todo(workspaceId, id));
+	return loadTodo(workspaceId, viewerId, id);
+}
+
+export const queries = {
+	todo: gated(requireAccess, readTodo),
+};
+```
+
+Keep `readTodo` private. Call `queries.todo` outside any `"use cache"` scope so a cached caller cannot skip the guard.
+Read the session outside the cache and check that the viewer can access the requested workspace.
+Pass IDs as primitive values. If you pass an object, the guard and query share that reference.
+Changing it while the guard runs can make the query read a different resource.
+The [workspace store](e2e/app/app/workspace/store.ts) uses the same guard for lists and individual todos.
+
+Next.js uses the [cached function's arguments](https://nextjs.org/docs/app/api-reference/directives/use-cache#cache-keys) to distinguish results.
+Include the viewer ID if two members see different data. Both results can share a tag so one edit refreshes both.
+
+### 8.3 Refresh related views
+
+Call `updateTags` in a Server Action after the write succeeds.
+Attach `tags.list(workspaceId, label)` to each filtered list. For a combined list, attach both label tags as the [todo app](e2e/app/app/workspace/store.ts) does.
+If you use `tags.todos(workspaceId)` for the combined list instead, include that tag in every update too.
+For a move, save the old label before the write. Use the committed todo to identify the new list.
+
+<!-- prettier-ignore -->
+```ts
+updateTags(
+	tags.todo(workspaceId, saved.id),
+	tags.list(workspaceId, saved.label),
+	previous && previous !== saved.label && tags.list(workspaceId, previous),
+);
+```
+
+| Call                                          | Effect                                                                                                                                                                   |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cacheTags(...tags)`                          | Attaches the tags to the current cached result in one [`cacheTag`](https://nextjs.org/docs/app/api-reference/functions/cacheTag) call.                                   |
+| `updateTags(...tags)`                         | Calls [`updateTag`](https://nextjs.org/docs/app/api-reference/functions/updateTag) for each tag. The next read waits for fresh data.                                     |
+| `revalidateTags({ profile: "max" }, ...tags)` | Calls [`revalidateTag`](https://nextjs.org/docs/app/api-reference/functions/revalidateTag) for each tag. The next visit can serve stale data while Next.js refreshes it. |
+
+In a [Route Handler](e2e/app/app/api/todos/route.ts), use `revalidateTags` with a profile name.
+For immediate expiration, pass `{ profile: { expire: 0 } }`.
+
+All three helpers accept tags from `defineCacheTags`. TypeScript rejects plain strings.
+Each call skips `false`, `null`, `undefined`, `""`, and `0`, removes duplicates, and skips empty batches.
+In development, the helpers warn about duplicates.
+`cacheTags` throws `RangeError` before registering any tags if a call contains more than 128 distinct tags.
+For a list that can grow beyond this limit, tag the collection and refresh it on every relevant write.
+
 ## Development
 
 With Node.js 26 and npm, run the [todo app](e2e/app/app/todos) from the repository root.
@@ -681,12 +800,11 @@ The [contributor guide](CONTRIBUTING.md) covers tests, supported versions, and r
 
 ## Roadmap
 
-| Planned API                  | Purpose                                                              |
-| ---------------------------- | -------------------------------------------------------------------- |
-| Cache tags and gated queries | Invalidate related data and check access on every read.              |
-| Pagination                   | Calculate offsets and handle pages that disappear after a deletion.  |
-| Drizzle and Postgres         | Map constraint violations to field errors.                           |
-| ESLint plugin                | Flag missing cache tags and accidental exports of unguarded queries. |
+| Planned API          | Purpose                                                              |
+| -------------------- | -------------------------------------------------------------------- |
+| Pagination           | Calculate offsets and handle pages that disappear after a deletion.  |
+| Drizzle and Postgres | Map constraint violations to field errors.                           |
+| ESLint plugin        | Flag missing cache tags and accidental exports of unguarded queries. |
 
 ## Design principles
 

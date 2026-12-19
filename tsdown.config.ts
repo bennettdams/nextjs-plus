@@ -4,6 +4,7 @@ export default defineConfig({
   entry: {
     "actions/index": "src/actions/index.ts",
     "actions/client/index": "src/actions/client/index.ts",
+    "cache/index": "src/cache/index.ts",
     "form-data/index": "src/form-data/index.ts",
     "routes/index": "src/routes/index.ts",
     "search-params/index": "src/search-params/index.ts",

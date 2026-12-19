@@ -204,3 +204,104 @@ for (const javaScriptEnabled of [false, true]) {
     });
   });
 }
+
+test("a rejected edit and a write in another workspace leave a warm detail intact", async ({
+  page,
+  context,
+}) => {
+  await start(page, "First");
+  const original = await context.cookies();
+  await page.getByRole("link", { name: "Buy milk" }).click();
+  const heading = page.getByRole("heading");
+  await expect(heading).toHaveText("Buy milk");
+  const detail = page.url();
+  const revision = await heading.getAttribute("data-revision");
+  expect(revision).toBeTruthy();
+  await page.getByLabel("Title").fill("Water the plants");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("This title is already in use.")).toBeVisible();
+  await page.reload();
+  await expect(heading).toHaveAttribute("data-revision", revision!);
+  await expect(page.getByLabel("Title")).toHaveValue("Buy milk");
+
+  await start(page, "Second");
+  await page.getByRole("button", { name: "Complete" }).click();
+  await expect(page.getByRole("status")).toHaveText("Completed Buy milk");
+  await page.goto(detail);
+  await expect(heading).toHaveText("Todo unavailable.");
+  await context.addCookies(original);
+  await page.reload();
+  await expect(heading).toHaveAttribute("data-revision", revision!);
+  await page.goto(open);
+  await expect(page.getByRole("button", { name: "Complete" })).toBeVisible();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("status")).toHaveText("Deleted Buy milk");
+  await page.goto(detail);
+  await expect(heading).toHaveText("Todo unavailable.");
+});
+
+test("revoking a viewer denies a warm detail while the other viewer keeps access", async ({
+  page,
+  context,
+}) => {
+  await start(page);
+  const author = await context.cookies();
+  await page.getByRole("link", { name: "Buy milk" }).click();
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toHaveText("Buy milk");
+  const detail = page.url();
+  const authorRevision = await heading.getAttribute("data-revision");
+  expect(authorRevision).toBeTruthy();
+  await page.reload();
+  await expect(heading).toHaveAttribute("data-revision", authorRevision!);
+
+  // The second member can run the same query but cannot see the author's row.
+  expect((await page.request.post("/api/membership")).status()).toBe(204);
+  const member = await context.cookies();
+  await page.reload();
+  await expect(heading).toHaveText("Todo unavailable.");
+  const memberRevision = await heading.getAttribute("data-revision");
+  expect(memberRevision).toBeTruthy();
+  expect(memberRevision).not.toBe(authorRevision);
+  await page.reload();
+  await expect(heading).toHaveAttribute("data-revision", memberRevision!);
+
+  await context.addCookies(author);
+  expect((await page.request.delete("/api/membership")).status()).toBe(204);
+  const session = author.find((cookie) => cookie.name === "session")!;
+  expect(await context.cookies()).toContainEqual(
+    expect.objectContaining({ name: "session", value: session.value }),
+  );
+  await page.reload();
+  await expect(page).toHaveURL(detail);
+  await expect(heading).toHaveText("404");
+  await expect(page.getByLabel("Title")).toHaveCount(0);
+
+  await context.addCookies(member);
+  await page.reload();
+  await expect(heading).toHaveText("Todo unavailable.");
+  await expect(heading).toHaveAttribute("data-revision", memberRevision!);
+});
+
+test("profiled revalidation refreshes the prerendered page and subsequent revisions", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "All projects share the same prerendered page and tag.");
+  expect((await page.request.post("/api/todos")).status()).toBe(401);
+  await start(page);
+  await page.goto("/examples");
+  const revision = page.getByText(/^Revision /);
+  for (let i = 0; i < 2; i++) {
+    const before = await revision.innerText();
+    await page.reload();
+    await expect(revision).toHaveText(before);
+    expect((await page.request.post("/api/todos")).status()).toBe(204);
+    await expect
+      .poll(async () => {
+        await page.reload();
+        return revision.innerText();
+      })
+      .not.toBe(before);
+  }
+});
