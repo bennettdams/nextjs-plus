@@ -160,7 +160,7 @@ npm install nextjs-plus
 
 ### Requirements
 
-This is a prototype. It needs Next.js 16 (any version except [16.0.11](#22-path-parameters)), React 19, and Zod `^4.4.0`.
+This is a new library, use it at your own risk. It needs Next.js 16 (any version except [16.0.11](#22-path-parameters)), React 19, and Zod `^4.4.0`.
 Features that run in the browser need JavaScript.
 To see every helper working together, [run the todo app](#development).
 
