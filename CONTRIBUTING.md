@@ -82,7 +82,7 @@ Playwright retains traces on failure. Download the CI artifact and run
    version and lockfile in a pull request.
 3. Before the first release configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
    for package `nextjs-plus`, repository `bennettdams/nextjs-plus`, workflow
-   `ci.yml` and GitHub environment `npm`. Restrict that environment to main
+   `ci.yml` and GitHub environment `npm-publish`. Restrict that environment to main
    and configure a required reviewer for release approval.
 4. After the release PR merges, run the **CI** workflow manually on `main`
    with the exact version from `package.json`. Leaving it blank runs tests only.
