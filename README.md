@@ -59,7 +59,9 @@ Each helper works on its own.
    The action returns the saved intent or Zod messages with their field paths.
 
    ```ts
-   const result = parseFormData(changeSchema, formData, { extra: { authorId: workspace.userId } });
+   const result = parseFormData(changeWithAuthor, formData, {
+     extra: { authorId: workspace.userId },
+   });
    if (!result.success) return fail.fromSchema(result.error);
    // Check ownership and save the change.
    return ok({ intent: result.data.intent });
@@ -79,9 +81,27 @@ Each helper works on its own.
    const [result, action, pending] = useActionState(save, null);
    ```
 
+7. **[Action forms](#7-action-forms)**
+
+   Show Zod errors first and keep the last successful save without storing form state in your component.
+
+   ```tsx
+   const form = useActionForm(todoSchema, createTodo);
+   <form {...form.props}>
+     <input type="hidden" name={form.fields.label} value="home" />
+     <input {...form.fieldProps("title")} aria-label="Title" required />
+     <p id={form.errorId("title")} aria-live="polite">
+       {form.fieldErrors("title").join(" ")}
+     </p>
+     <button disabled={form.isPending}>Create todo</button>
+     <p role="status">{form.result?.status === "success" && "Saved"}</p>
+   </form>;
+   ```
+
 ## Requirements
 
 The prototype requires Next.js 16 except [16.0.11](#22-path-parameters), React 19, and Zod `^4.4.0`.
+Client features require JavaScript.
 [Run the todo app locally](#development) to try the helpers together.
 
 ## 1. Search params
@@ -174,26 +194,29 @@ Without options, a route exposes only `href`. The `search` option adds query arg
 
 <!-- prettier-ignore -->
 ```ts
-// app/todos/routes.ts
+// app/routes.ts
 import { route } from "nextjs-plus/routes";
-import { filters } from "./filters";
+import { filters } from "./todos/filters";
 
-export const todos = route("/todos", { search: filters });
-export const todo = route("/todos/[todoId]", { search: filters });
-export const todoApi = route("/api/todos/[todoId]", { search: filters });
+export const routes = {
+	todos: route("/todos", { search: filters }),
+	newTodo: route("/todos/new"),
+	todo: route("/todos/[todoId]", { search: filters }),
+	todoApi: route("/api/todos/[todoId]", { search: filters }),
+};
 
-todo.href({ todoId: "Buy milk" }, { page: 1, labels: ["home"] });
+routes.todo.href({ todoId: "Buy milk" }, { page: 1, labels: ["home"] });
 // "/todos/Buy%20milk?labels=home"
 ```
 
 ### 2.1 Links and requests
 
-| Call                                                          | Result                                                                                                  |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `todos.href(search?)`                                         | Returns a Next.js `Route` for the list.                                                                 |
-| `todo.href(params, search?)`                                  | Encodes the path parameters and appends the filters you supply.                                         |
-| `await todo.parseSearchParams(props, options?)`               | Reads `props.searchParams` on a [page](e2e/app/app/todos/%5BtodoId%5D/page.tsx).                        |
-| `await todoApi.parseSearchParams(request, context, options?)` | Reads `request.nextUrl.searchParams` in a [Route Handler](e2e/app/app/api/todos/%5BtodoId%5D/route.ts). |
+| Call                                                                 | Result                                                                                                  |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `routes.todos.href(search?)`                                         | Returns a Next.js `Route` for the list.                                                                 |
+| `routes.todo.href(params, search?)`                                  | Encodes the path parameters and appends the filters you supply.                                         |
+| `await routes.todo.parseSearchParams(props, options?)`               | Reads `props.searchParams` on a [page](e2e/app/app/todos/%5BtodoId%5D/page.tsx).                        |
+| `await routes.todoApi.parseSearchParams(request, context, options?)` | Reads `request.nextUrl.searchParams` in a [Route Handler](e2e/app/app/api/todos/%5BtodoId%5D/route.ts). |
 
 Each `href` starts with a new query. To keep the current filters, pass the parsed values as the last argument.
 For redirects, pass the original page props or the `NextRequest` and `RouteContext` without decoding path parameters.
@@ -402,6 +425,7 @@ Avoid line breaks and percent escapes such as `%22` in field names. A multipart 
 ## 5. Action results
 
 Import `ok` and `fail` from `nextjs-plus/actions` on the server.
+The [shared schema](e2e/app/app/todos/todo-schema.ts) defines the button fields. The action adds the author ID on the server.
 The [todo buttons](e2e/app/app/todos/todo-buttons.tsx) use React's `useActionState` to read the result of the [Server Action](e2e/app/app/todos/actions.ts).
 
 <!-- prettier-ignore -->
@@ -413,20 +437,18 @@ import { revalidatePath } from "next/cache";
 import { fail, ok } from "nextjs-plus/actions";
 import { parseFormData } from "nextjs-plus/form-data";
 import { z } from "zod";
+import { routes } from "../routes";
 import { getWorkspace } from "../workspace/store";
+import { changeSchema } from "./todo-schema";
 
-const changeSchema = z.object({
-	todoId: z.uuid(),
-	authorId: z.uuid(),
-	intent: z.enum(["complete", "delete"]),
-});
+const changeWithAuthor = changeSchema.extend({ authorId: z.uuid() });
 
 export async function changeTodo(_previous: unknown, form: FormData) {
 	const workspace = await getWorkspace();
 	if (!workspace) return fail.root("Open a workspace first.");
 	if (!(form instanceof FormData)) return fail.root("Invalid submission.");
 
-	const result = parseFormData(changeSchema, form, { extra: { authorId: workspace.userId } });
+	const result = parseFormData(changeWithAuthor, form, { extra: { authorId: workspace.userId } });
 	if (!result.success) return fail.fromSchema(result.error);
 
 	const { todoId, authorId, intent } = result.data;
@@ -438,7 +460,8 @@ export async function changeTodo(_previous: unknown, form: FormData) {
 	} else {
 		workspace.todos = workspace.todos.filter((item) => item !== todo);
 	}
-	revalidatePath("/todos");
+	revalidatePath(routes.todos.href());
+	revalidatePath(routes.todo.href({ todoId }));
 	return ok({ intent });
 }
 ```
@@ -481,6 +504,7 @@ For inline errors and pending indicators, render the state that [`useActionState
 import { withCallbacks } from "nextjs-plus/actions/client";
 import { useActionState } from "react";
 import { changeTodo } from "./actions";
+import { changeFields } from "./todo-schema";
 
 export function DeleteButton({ id, notify }: { id: string; notify: (text: string) => void }) {
 	const [result, action, pending] = useActionState(
@@ -493,8 +517,8 @@ export function DeleteButton({ id, notify }: { id: string; notify: (text: string
 
 	return (
 		<form action={action}>
-			<input type="hidden" name="todoId" value={id} />
-			<button name="intent" value="delete" disabled={pending}>Delete</button>
+			<input type="hidden" name={changeFields.todoId} value={id} />
+			<button name={changeFields.intent} value="delete" disabled={pending}>Delete</button>
 			{result?.status === "error" && <p role="alert">{result.issues[0].message}</p>}
 		</form>
 	);
@@ -518,8 +542,121 @@ If a callback throws or rejects, the wrapped action rejects even if the server a
 ### 6.2 Native submission
 
 The [todo buttons](e2e/app/app/todos/todo-buttons.tsx) use callbacks to update a notice outside the row.
-The wrapper runs in the browser and needs JavaScript.
-For [submission before hydration or without JavaScript](https://react.dev/reference/react-dom/components/form#handling-form-submission-with-a-server-function), pass the Server Action directly to `useActionState`, as the [workspace form](e2e/app/app/workspace/page.tsx) does.
+Callbacks require JavaScript. For an optional [native form submission](#73-native-submission), pass the Server Action directly to `useActionState` or `useActionForm`.
+
+## 7. Action forms
+
+Use `useActionForm(schema, action, options?)` in a Client Component.
+Pass a [form data schema](#4-form-data) and a Server Action that accepts `(previous, formData)` and returns an [action result](#5-action-results).
+The hook sends the original `FormData` to the action. Check access and validate the submission on the server.
+
+The browser holds the draft. The hook tracks validation errors, the current result, and the last successful save.
+You can render all three without `useState` or callbacks.
+
+This editor starts with `todo`. After [`saveTodo`](e2e/app/app/todos/actions.ts) returns `ok(data)`, `form.saved` holds `data`.
+If the server trims spaces from the title, **Reset** restores the trimmed title.
+
+<!-- prettier-ignore -->
+```tsx
+"use client";
+
+import { useActionForm } from "nextjs-plus/actions/client";
+import { saveTodo } from "./actions";
+import { todoOptions, todoSchema } from "./todo-schema";
+
+type Todo = { id: string; title: string; label: "home" | "work"; hours: number | null };
+
+export function EditTodo({ todo }: { todo: Todo }) {
+	const save = saveTodo.bind(null, todo.id);
+	const form = useActionForm(todoSchema, save, todoOptions);
+	const saved = form.saved ?? todo;
+
+	return (
+		<form {...form.props}>
+			<label>
+				Title
+				<input {...form.fieldProps("title")} required defaultValue={saved.title} />
+			</label>
+			<p id={form.errorId("title")} aria-live="polite" style={{ minHeight: "1lh" }}>
+				{form.fieldErrors("title").join(" ")}
+			</p>
+			<label>
+				Estimated hours
+				<input {...form.fieldProps("hours")} type="number" step="any"
+					defaultValue={saved.hours ?? ""} />
+			</label>
+			<p id={form.errorId("hours")} aria-live="polite" style={{ minHeight: "1lh" }}>
+				{form.fieldErrors("hours").join(" ")}
+			</p>
+			<input type="hidden" name={form.fields.label} value={saved.label} />
+			<p aria-live="polite">{form.rootErrors.join(" ")}</p>
+			<button disabled={form.isPending}>Save changes</button>
+			<button type="reset">Reset</button>
+			<p role="status">{form.result?.status === "success" && "Saved"}</p>
+		</form>
+	);
+}
+```
+
+### 7.1 Validation and messages
+
+**Zod messages come first.** Keep `noValidate` from `form.props` so the browser cannot interrupt submission with its own `required` or `min` message.
+Define those rules in Zod even if the input has the matching HTML attributes.
+For example, `z.string().trim().min(1, "Enter a title.")` rejects blank text.
+`z.string()` alone accepts an empty string.
+
+The hook checks the whole form when you leave a field. It shows errors for fields you have left.
+While an error is visible, edits recheck the form. Submit shows every field's messages.
+The hook runs Zod even when another field fails [decoding](#43-options). Use `fieldErrors` to display all messages in order.
+If validation fails, the hook skips the request and both [action callbacks](#6-action-callbacks).
+
+A browser can report an unfinished number such as `-` as an empty string.
+If Zod accepts the empty value, the hook checks `validity.badInput` and shows the browser's message for that field.
+Deleting the number still clears a nullable value. Other HTML constraints alone do not block the hook.
+
+| API                        | Behavior                                                                                                              |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `props`                    | Spread on the form to set its action, ref, event handlers, and `noValidate`.                                          |
+| `fields`                   | Gives you the [field names](#42-field-rules) for native controls.                                                     |
+| `fieldProps(name, props?)` | Sets `name`, `aria-invalid`, and `aria-describedby`. Pass `{ "aria-describedby": "title-help" }` to keep a help link. |
+| `errorId(name)`            | Returns the ID for the field's error message, unique to this form.                                                    |
+| `fieldError(name)`         | Returns the first visible message or `undefined`.                                                                     |
+| `fieldErrors(name)`        | Returns all visible messages for the field, including nested issues.                                                  |
+| `rootErrors`               | Lists form errors and issues whose paths have no matching schema field.                                               |
+
+Server field errors stay visible until the user edits that field. Server root errors stay until the next submit or reset.
+For numeric inputs, pass the same [`locale` and `nativeNumbers`](#43-options) on both sides.
+
+### 7.2 Submission and reset
+
+`form.isPending` stays true while the action runs. The hook ignores repeat submissions during that time.
+
+| Property      | What to use it for                        | After a failed save or reset                                            |
+| ------------- | ----------------------------------------- | ----------------------------------------------------------------------- |
+| `form.result` | Show feedback for the current submission. | Holds the server error. A local rejection or reset clears it to `null`. |
+| `form.saved`  | Read the data from the last `ok(data)`.   | Keeps the last successful data. It starts as `undefined`.               |
+
+During a request, `form.result` is `null` and `form.saved` keeps its previous value.
+Use [callbacks](#6-action-callbacks) for one-time work such as closing a dialog.
+
+A failed save leaves the draft in place. On success, the hook resets the controls after React applies the new defaults.
+For an editor, pass the saved fields to `defaultValue` and `defaultChecked`, as in the [todo form](e2e/app/app/todos/todo-form.tsx).
+If the editor can switch records, render `<EditTodo key={todo.id} todo={todo} />` to start each record with its own defaults.
+For a creation form, keep the initial defaults to start a fresh record after each save.
+
+`reset()` and a reset button clear feedback. Neither cancels a save in progress.
+If you click **Reset** during a save, the form first shows the previous defaults. When the save finishes, the saved values become the new defaults.
+Newer edits stay visible until the next reset. The hook hides stale server errors for fields you changed.
+
+### 7.3 Native submission
+
+Plan for JavaScript. Client validation, callbacks, and draft protection run after hydration.
+A form that appears in the initial HTML can still post directly to a Server Action. The optional `permalink` goes to `useActionState`.
+The [workspace](e2e/app/app/workspace/page.tsx) and [new todo](e2e/app/app/todos/new/page.tsx) pages support direct posts.
+The example list and edit pages need JavaScript to reveal their content.
+
+For a native POST, return only fields that are safe to display. The [todo action](e2e/app/app/todos/actions.ts) returns the draft alongside a failure.
+If you need to preserve incomplete numbers without JavaScript, use `type="text"` and `inputMode="decimal"` so the server receives the original text.
 
 ## Development
 
@@ -536,6 +673,7 @@ Select **Done** to switch from **Buy milk** on page 2 to **Water the plants** on
 The URL keeps both labels.
 
 Choose **New workspace** to try **Complete** and **Delete** on a private copy of the list.
+Choose **New todo** to add an item. Open its title to rename it, estimate hours, or move it to another list.
 The example keeps each workspace in server memory for one hour or until the server restarts.
 
 After library changes, run `npm run e2e:prepare` again to refresh the packed copy.
@@ -543,18 +681,18 @@ The [contributor guide](CONTRIBUTING.md) covers tests, supported versions, and r
 
 ## Roadmap
 
-| Planned API                  | Purpose                                                                    |
-| ---------------------------- | -------------------------------------------------------------------------- |
-| Cache tags and gated queries | Invalidate related data and check access on every read.                    |
-| Forms                        | Share validation with the server and keep edits after a failed submission. |
-| Pagination                   | Calculate offsets and handle pages that disappear after a deletion.        |
-| Drizzle and Postgres         | Map constraint violations to field errors.                                 |
-| ESLint plugin                | Flag missing cache tags and accidental exports of unguarded queries.       |
+| Planned API                  | Purpose                                                              |
+| ---------------------------- | -------------------------------------------------------------------- |
+| Cache tags and gated queries | Invalidate related data and check access on every read.              |
+| Pagination                   | Calculate offsets and handle pages that disappear after a deletion.  |
+| Drizzle and Postgres         | Map constraint violations to field errors.                           |
+| ESLint plugin                | Flag missing cache tags and accidental exports of unguarded queries. |
 
 ## Design principles
 
 We review each public API in the [todo app](e2e/app/app) against these criteria.
 
+- Design client features for JavaScript. Keep native fallbacks when they need little code and no changes to the public API.
 - Each helper solves a recurring App Router or React problem and imports only the dependencies it needs.
 - TypeScript infers types from application code. Filters, forms, and Server Actions can share Zod fields.
 - Callers can override defaults and use `searchParams`, `useActionState`, and `"use cache"` directly.

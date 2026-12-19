@@ -13,6 +13,7 @@ type Todo = {
   title: string;
   status: "open" | "done";
   label: "home" | "work";
+  hours?: number | null;
 };
 type Workspace = { name: string; userId: string; todos: Todo[] };
 

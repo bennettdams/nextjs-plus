@@ -1,25 +1,37 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionForm } from "nextjs-plus/actions/client";
+import { routes } from "../routes";
 import { startWorkspace } from "./actions";
+import { workspaceSchema } from "./schema";
 
 export default function Page() {
-  const [state, action, pending] = useActionState(startWorkspace, null, "/workspace");
+  const form = useActionForm(workspaceSchema, startWorkspace, {
+    permalink: routes.workspace.href(),
+  });
+  const errors = [...form.fieldErrors("name"), ...form.rootErrors];
+
   return (
     <main>
       <h1>New workspace</h1>
-      {state?.result.status === "success" ? (
-        <Link href="/todos">Open {state.result.data.name}</Link>
+      {form.result?.status === "success" ? (
+        <Link href={routes.todos.href()}>Open {form.result.data.name}</Link>
       ) : (
-        <form action={action}>
+        <form {...form.props}>
           <label>
             Workspace name
-            <input name="name" defaultValue={state?.name} readOnly={pending} />
+            <input
+              {...form.fieldProps("name")}
+              defaultValue={form.result?.name ?? ""}
+              readOnly={form.isPending}
+            />
           </label>
-          <button disabled={pending}>Create workspace</button>
-          {state && (
-            <p role="alert">{state.result.issues.map((issue) => issue.message).join(" ")}</p>
+          <button disabled={form.isPending}>Create workspace</button>
+          {errors.length > 0 && (
+            <p role="alert" id={form.errorId("name")}>
+              {errors.join(" ")}
+            </p>
           )}
         </form>
       )}

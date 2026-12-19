@@ -133,10 +133,21 @@ test("an expired session and an ID from another workspace cannot change a todo",
   await expect(complete).toBeVisible();
 });
 
-test("the workspace form protects the draft until validation finishes", async ({ page }) => {
+test("the workspace form validates locally and protects the corrected draft while saving", async ({
+  page,
+}) => {
   await page.goto("/workspace");
   const name = page.getByLabel("Workspace name");
   await name.fill(" X ");
+  const create = page.getByRole("button", { name: "Create workspace" });
+  await create.click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    "Use at least three characters.",
+  );
+  await expect(name).toBeEditable();
+  await expect(name).toHaveValue(" X ");
+  await name.fill(" Shared ");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
     release = resolve;
@@ -146,14 +157,17 @@ test("the workspace form protects the draft until validation finishes", async ({
     await route.continue();
   });
   try {
-    await page.getByRole("button", { name: "Create workspace" }).click();
+    await create.click();
     await expect(name).not.toBeEditable();
+    await expect(name).toHaveValue(" Shared ");
+    await expect(create).toBeDisabled();
   } finally {
     release();
   }
-  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
-  await expect(name).toBeEditable();
-  await expect(name).toHaveValue(" X ");
+  const open = page.getByRole("link", { name: "Open Shared" });
+  await expect(open).toHaveAttribute("href", "/todos");
+  await open.click();
+  await expect(page.getByText("Shared")).toBeVisible();
 });
 
 for (const javaScriptEnabled of [false, true]) {

@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function typeSearch(page: Page) {
+async function typeSearch(page: Page, query = "") {
   await page.clock.install({ time: new Date("2026-03-01T10:00:00Z") });
-  await page.goto("/controls");
+  await page.goto("/controls" + query);
   await expect(page.getByRole("main")).toBeVisible();
   await page.clock.pauseAt(new Date("2026-03-01T10:05:00Z"));
   const requests: string[] = [];
@@ -35,7 +35,7 @@ test("a shallow edit keeps the search deadline and survives the server update", 
   await page.clock.fastForward(1);
   await expect(page).toHaveURL("/controls?q=milk&wide=true");
   await page.clock.resume();
-  await expect(page.getByText('Server: {"q":"milk","wide":"true"}')).toBeVisible();
+  await expect(page.getByText('Server: {"q":"milk","tag":null,"wide":true}')).toBeVisible();
   expect(requests).toEqual(["?q=milk&wide=true"]);
 });
 
@@ -79,12 +79,15 @@ test("the most recent writer owns a shared field", async ({ page }) => {
 });
 
 test("a prevented native click leaves the draft and timer intact", async ({ page }) => {
-  await typeSearch(page);
-  await page.getByRole("link", { name: "Help" }).click();
+  await typeSearch(page, "?tag=a&q=foo&other=1");
+  const help = page.getByRole("link", { name: "Help" });
+  await expect(help).toHaveJSProperty("href", new URL("#help", page.url()).href);
+  await help.click();
   await expect(page.getByLabel("Second search")).toHaveValue("milk");
   await page.clock.fastForward(300);
   await page.clock.resume();
-  await expect(page).toHaveURL("/controls?q=milk");
+  await expect(page).toHaveURL("/controls?q=milk&tag=a&other=1");
+  await expect(help).toHaveJSProperty("href", new URL("#help", page.url()).href);
 });
 
 for (const leave of [true, false]) {

@@ -3,6 +3,7 @@
 import { withCallbacks } from "nextjs-plus/actions/client";
 import { createContext, useActionState, useContext, useState, type ReactNode } from "react";
 import { changeTodo } from "./actions";
+import { changeFields, changeSchema } from "./todo-schema";
 
 const Notice = createContext<((text: string) => void) | null>(null);
 
@@ -30,13 +31,21 @@ export function TodoButtons({ id, title, done }: { id: string; title: string; do
   );
   return (
     <form action={action}>
-      <input type="hidden" name="todoId" value={id} />
+      <input type="hidden" name={changeFields.todoId} value={id} />
       {!done && (
-        <button name="intent" value="complete" disabled={pending}>
+        <button
+          name={changeFields.intent}
+          value={changeSchema.shape.intent.enum.complete}
+          disabled={pending}
+        >
           Complete
         </button>
       )}
-      <button name="intent" value="delete" disabled={pending}>
+      <button
+        name={changeFields.intent}
+        value={changeSchema.shape.intent.enum.delete}
+        disabled={pending}
+      >
         Delete
       </button>
       {result?.status === "error" && (

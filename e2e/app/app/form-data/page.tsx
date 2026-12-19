@@ -1,11 +1,9 @@
-import { formFields } from "nextjs-plus/form-data";
-import { todo } from "./schema";
-
-const fields = formFields(todo);
+import { routes } from "../routes";
+import { fields } from "./schema";
 
 export default function Page() {
   return (
-    <form method="post" action="/api/form-data" encType="multipart/form-data">
+    <form method="post" action={routes.formDataApi.href()} encType="multipart/form-data">
       <label>
         Done
         <input name={fields.done} type="checkbox" />

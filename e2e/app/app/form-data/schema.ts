@@ -1,3 +1,4 @@
+import { formFields } from "nextjs-plus/form-data";
 import { z } from "zod";
 
 export const todo = z.object({
@@ -9,3 +10,5 @@ export const todo = z.object({
   priority: z.number(),
   attachment: z.file().optional(),
 });
+
+export const fields = formFields(todo);

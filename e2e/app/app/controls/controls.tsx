@@ -1,13 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { defineSearchParams, sp } from "nextjs-plus/search-params";
 import { useSearchParamsState } from "nextjs-plus/search-params/client";
 import { useState } from "react";
+import { routes } from "../routes";
+import { controlFilters as filters } from "./filters";
 
-const filters = defineSearchParams({ q: sp.string(), tag: sp.string(), wide: sp.boolean() });
-
-function Field({ name, label }: { name: "q" | "tag"; label: string }) {
+function Field({
+  name,
+  label,
+}: {
+  name: typeof filters.keys.q | typeof filters.keys.tag;
+  label: string;
+}) {
   const { values, set } = useSearchParamsState(filters);
   return (
     <input
@@ -30,9 +35,9 @@ export function Controls() {
   });
   return (
     <main aria-busy={isPending}>
-      {search && <Field name="q" label="Search" />}
-      {tags && <Field name="tag" label="Tags" />}
-      <Field name="q" label="Second search" />
+      {search && <Field name={filters.keys.q} label="Search" />}
+      {tags && <Field name={filters.keys.tag} label="Tags" />}
+      <Field name={filters.keys.q} label="Second search" />
       <button onClick={() => showSearch(false)}>Hide search</button>
       <button onClick={() => showTags(false)}>Hide tags</button>
       <button
@@ -46,7 +51,7 @@ export function Controls() {
       </button>
       <button onClick={() => set({ wide: null }, { navigation: "shallow" })}>Narrow view</button>
       <Link
-        href="/todos"
+        href={routes.todos.href()}
         data-search-params="manual"
         onNavigate={(event) => {
           if (window.confirm("Leave this page?")) cancelPending();

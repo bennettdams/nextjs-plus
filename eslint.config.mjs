@@ -36,4 +36,22 @@ export default defineConfig(
     extends: [next.configs["core-web-vitals"]],
     settings: { next: { rootDir: "e2e/app" } },
   },
+  {
+    files: ["e2e/app/app/**/*.{ts,tsx}", "e2e/app/next.config.ts"],
+    ignores: ["e2e/app/app/routes.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          // Keep the literal types required by PageProps and RouteContext.
+          selector: String.raw`Literal[value=/^\x2f/]:not(TSLiteralType > Literal), TemplateElement[value.raw=/^\x2f/]:first-child`,
+          message: "Define paths in app/routes.ts and use the route's href() here.",
+        },
+        {
+          selector: "JSXAttribute[name.name='name'] > Literal",
+          message: "Use formFields, fieldProps, or the search definition's keys for field names.",
+        },
+      ],
+    },
+  },
 );

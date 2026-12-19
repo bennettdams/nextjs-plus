@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { routes } from "../routes";
 import { examples, getWorkspace } from "../workspace/store";
-import { routes } from "./routes";
 import { StatusFilter } from "./status-filter";
 import { TodoButtons, TodoList } from "./todo-buttons";
 
@@ -18,14 +18,23 @@ async function Results(props: PageProps<"/todos">) {
 
   return (
     <>
-      {workspace ? <p>{workspace.name}</p> : <Link href="/workspace">New workspace</Link>}
+      {workspace ? (
+        <>
+          <p>{workspace.name}</p>
+          <Link href={routes.newTodo.href()}>New todo</Link>
+        </>
+      ) : (
+        <Link href={routes.workspace.href()}>New workspace</Link>
+      )}
       <StatusFilter>
         <p>Page {values.page}</p>
       </StatusFilter>
       <TodoList>
         {visible.map((todo) => (
-          <li key={todo.title}>
-            <Link href={routes.todo.href({ todoId: todo.title }, values)}>{todo.title}</Link>
+          <li key={"id" in todo ? todo.id : todo.title}>
+            <Link href={routes.todo.href({ todoId: "id" in todo ? todo.id : todo.title }, values)}>
+              {todo.title}
+            </Link>
             {"id" in todo && (
               <TodoButtons id={todo.id} title={todo.title} done={todo.status === "done"} />
             )}

@@ -3,7 +3,7 @@ import type { useRouter } from "next/navigation";
 import type { NextRequest } from "next/server";
 import { route } from "nextjs-plus/routes";
 import { filters } from "./app/todos/filters";
-import { routes } from "./app/todos/routes";
+import { routes } from "./app/routes";
 
 declare const router: ReturnType<typeof useRouter>;
 declare const props: PageProps<"/todos/[todoId]">;

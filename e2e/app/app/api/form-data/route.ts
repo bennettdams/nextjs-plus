@@ -1,10 +1,10 @@
 import { parseFormData } from "nextjs-plus/form-data";
-import { todo } from "../../form-data/schema";
+import { fields, todo } from "../../form-data/schema";
 
 export async function POST(request: Request) {
   const result = parseFormData(todo, await request.formData(), {
     locale: "de-DE",
-    nativeNumbers: ["priority"],
+    nativeNumbers: [fields.priority],
   });
   if (!result.success) {
     return Response.json(

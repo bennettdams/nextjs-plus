@@ -174,3 +174,31 @@ test("reset clears unsubmitted edits even when the URL already has the defaults"
   await expect(error).toHaveCount(0);
   await expect(page).toHaveURL("/todos");
 });
+
+test("submitting unchanged search text also resets the page after hydration", async ({ page }) => {
+  await page.goto("/todos?status=open&page=3&labels=home&labels=work&q=milk");
+  await page.getByRole("searchbox").press("Enter");
+  await expect(page).toHaveURL("/todos?status=open&labels=home&labels=work&q=milk");
+  await expect(page.getByText("Page 1")).toBeVisible();
+});
+
+test("native search and page forms keep the other filters and repeated labels", async ({
+  page,
+}) => {
+  await page.goto("/todos?status=open&page=3&labels=home&labels=work&q=old");
+  const search = page.getByRole("searchbox");
+  await search.evaluate((input: HTMLInputElement) => {
+    input.value = "milk";
+    input.form!.submit();
+  });
+  await expect(page).toHaveURL("/todos?status=open&labels=home&labels=work&q=milk");
+  await expect(page.getByText("Page 1")).toBeVisible();
+
+  await page.getByLabel("Go to page").evaluate((input: HTMLInputElement) => {
+    input.value = "2";
+    input.form!.submit();
+  });
+  await expect(page).toHaveURL("/todos?status=open&labels=home&labels=work&q=milk&page=2");
+  await expect(page.getByText("Page 2")).toBeVisible();
+  await expect(page.getByRole("listitem")).toHaveText(["Buy milk"]);
+});

@@ -1,9 +1,10 @@
 import { Suspense } from "react";
+import { routes } from "../routes";
 import { Controls } from "./controls";
 
-async function Results({ searchParams }: PageProps<"/controls">) {
-  const { q, tag, wide } = await searchParams;
-  return <p>Server: {JSON.stringify({ q, tag, wide })}</p>;
+async function Results(props: PageProps<"/controls">) {
+  const values = await routes.controls.parseSearchParams(props, { onInvalid: "fallback" });
+  return <p>Server: {JSON.stringify(values)}</p>;
 }
 
 export default function Page(props: PageProps<"/controls">) {

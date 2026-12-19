@@ -4,9 +4,16 @@ import { parseFormData } from "nextjs-plus/form-data";
 import { defineSearchParams, sp } from "nextjs-plus/search-params";
 import { useSearchParamsState } from "nextjs-plus/search-params/client";
 import { Fragment, useState, type ReactNode } from "react";
+import { routes } from "../routes";
 import { filters, labels, labelsSchema, pageSchema, type Filters } from "./filters";
 
 const view = defineSearchParams({ compact: sp.boolean().default(false) });
+
+function RetainedFilters({ values }: { values: Parameters<typeof filters.serialize>[0] }) {
+  return Array.from(filters.serialize(values), ([name, value], index) => (
+    <input key={index} type="hidden" name={name} value={value} />
+  ));
+}
 
 function LabelSelection({
   values,
@@ -19,6 +26,7 @@ function LabelSelection({
   return (
     <form
       method="get"
+      action={routes.todos.href()}
       onSubmit={(event) => {
         event.preventDefault();
         const result = parseFormData(labelsSchema, new FormData(event.currentTarget));
@@ -30,8 +38,7 @@ function LabelSelection({
         onApply(result.data.labels);
       }}
     >
-      {values.status && <input type="hidden" name={filters.keys.status} value={values.status} />}
-      {values.q && <input type="hidden" name={filters.keys.q} value={values.q} />}
+      <RetainedFilters values={{ ...values, labels: null, page: null }} />
       <label>
         Labels
         <select name={filters.keys.labels} multiple defaultValue={values.labels ?? []}>
@@ -95,10 +102,10 @@ export function StatusFilter({ children }: { children: ReactNode }) {
       </nav>
       {!display.values.compact && <Search />}
       <Fragment key={resetCount}>
-        <PageForm key={JSON.stringify(values)} />
+        <PageForm key={filters.serialize(values).toString()} />
         {children}
         <LabelSelection
-          key={values.labels?.join(",")}
+          key={filters.serialize({ labels: values.labels }).toString()}
           values={values}
           onApply={(labels) => set({ labels, page: null })}
         />
@@ -111,12 +118,15 @@ function Search() {
   const { values, set } = useSearchParamsState(filters);
   return (
     <form
+      method="get"
+      action={routes.todos.href()}
       role="search"
       onSubmit={(event) => {
         event.preventDefault();
-        set({ q: values.q });
+        set({ q: values.q, page: null });
       }}
     >
+      <RetainedFilters values={{ ...values, q: null, page: null }} />
       <label>
         Search todos
         <input
@@ -136,6 +146,8 @@ function PageForm() {
   const [error, setError] = useState("");
   return (
     <form
+      method="get"
+      action={routes.todos.href()}
       onSubmit={(event) => {
         event.preventDefault();
         const result = parseFormData(pageSchema, new FormData(event.currentTarget));
@@ -147,6 +159,7 @@ function PageForm() {
         set(result.data, { history: "push" });
       }}
     >
+      <RetainedFilters values={{ ...values, page: null }} />
       <label>
         Go to page
         <input type="number" step="any" name={filters.keys.page} defaultValue={values.page} />
