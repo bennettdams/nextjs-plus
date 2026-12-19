@@ -29,7 +29,8 @@ jobs:
       - run: npm run check
       - name: Check types and validation against the declared Zod floor
         run: |
-          npm install --no-save zod@4.4.0
+          # Pin the example too, so the type tests that import it see a single Zod copy.
+          npm install --no-save zod@4.4.0 --include-workspace-root -w examples/todo-app
           npm test
 
   browser:
