@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, vi } from "vitest";
-import { withCallbacks } from "nextjs-plus/actions/client";
+import { withCallbacks } from "nextjs-plus/client";
 
 const success = { status: "success", data: { id: 7 } };
 const failure = { status: "error", issues: [{ path: [], message: "Failed" }] };

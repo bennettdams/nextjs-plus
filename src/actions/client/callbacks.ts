@@ -1,3 +1,5 @@
+"use client";
+
 import type { fail, ok } from "../index.js";
 
 export type Result = ReturnType<typeof ok> | ReturnType<typeof fail.root>;

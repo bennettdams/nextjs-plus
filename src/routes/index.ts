@@ -94,6 +94,8 @@ export function route(
         const query = correct(source, error);
         // Only a redirect needs the path parameters. Leave them untouched on valid reads.
         const pathname = build(dynamic ? await context.params : undefined, paramEncoding);
+        // Leave out ".js" here. Next.js maps the bare name to its server build, and
+        // "next/navigation.js" makes redirects in Route Handlers return HTTP 500.
         const { redirect } = await import("next/navigation");
         redirect(withQuery(pathname, query));
       }

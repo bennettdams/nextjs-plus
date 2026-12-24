@@ -1,5 +1,5 @@
 import { expectTypeOf } from "vitest";
-import { defineSearchParams, sp, type InferSearchParams } from "nextjs-plus/search-params";
+import { defineSearchParams, sp, type InferSearchParams } from "nextjs-plus";
 import { z } from "zod";
 
 export const params = defineSearchParams({

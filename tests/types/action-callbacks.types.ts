@@ -1,7 +1,7 @@
 import { expectTypeOf } from "vitest";
 import { useActionState } from "react";
-import { fail, ok } from "nextjs-plus/actions";
-import { withCallbacks } from "nextjs-plus/actions/client";
+import { fail, ok } from "nextjs-plus/server";
+import { withCallbacks } from "nextjs-plus/client";
 
 const saved = ok({ intent: "complete" as const, id: 1 });
 const rejected = { ...fail.root("Cannot save"), retry: true };

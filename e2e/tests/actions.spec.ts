@@ -167,7 +167,7 @@ test("the workspace form validates locally and protects the corrected draft whil
   const open = page.getByRole("link", { name: "Open Shared" });
   await expect(open).toHaveAttribute("href", "/todos");
   await open.click();
-  await expect(page.getByText("Shared")).toBeVisible();
+  await expect(page.getByText("Shared", { exact: true })).toBeVisible();
 });
 
 for (const javaScriptEnabled of [false, true]) {

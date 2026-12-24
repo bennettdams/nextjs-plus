@@ -37,25 +37,28 @@ execFileSync("tar", ["-xzf", resolve(packDir, filename), "-C", target, "--strip-
 // Resolve from the app's location and follow symlinks. Fail before Next.js
 // builds if the public import points anywhere except the unpacked copy.
 const fromApp = createRequire(resolve("examples/todo-app/package.json"));
-for (const entry of [
-  "actions",
-  "actions/client",
-  "cache",
-  "form-data",
-  "search-params",
-  "search-params/client",
-  "routes",
-]) {
-  assert.equal(
-    realpathSync(fromApp.resolve(`nextjs-plus/${entry}`)),
-    realpathSync(resolve(target, `dist/${entry}/index.js`)),
-  );
-  const source = readFileSync(fromApp.resolve(`nextjs-plus/${entry}`), "utf8");
-  assert.equal(source.startsWith('"use client"'), entry.endsWith("/client"));
-  assert.equal(source.includes('import "server-only"'), entry === "actions" || entry === "cache");
-  // The same file must stay private when addressed through its dist path.
-  assert.throws(() => fromApp.resolve(`nextjs-plus/dist/${entry}/index.js`), {
+const manifest = JSON.parse(readFileSync(resolve(target, "package.json"), "utf8"));
+assert.deepEqual(Object.keys(manifest.exports).sort(), [".", "./client", "./server"]);
+
+for (const entry of ["index", "client", "server"]) {
+  const specifier = entry === "index" ? "nextjs-plus" : `nextjs-plus/${entry}`;
+  const file = fromApp.resolve(specifier);
+  assert.equal(realpathSync(file), realpathSync(resolve(target, `dist/${entry}.js`)));
+  const source = readFileSync(file, "utf8");
+  // The client entry also exports shared helpers. Only the modules behind its
+  // client helpers have the directive.
+  assert.equal(source.includes('"use client"'), false);
+  assert.equal(source.includes('import "server-only"'), entry === "server");
+  assert.throws(() => fromApp.resolve(`nextjs-plus/dist/${entry}.js`), {
     code: "ERR_PACKAGE_PATH_NOT_EXPORTED",
   });
+}
+for (const file of [
+  "actions/client/form",
+  "actions/client/callbacks",
+  "search-params/client/index",
+]) {
+  const source = readFileSync(resolve(target, `dist/${file}.js`), "utf8");
+  assert.ok(source.startsWith('"use client"'));
 }
 console.log("Prepared", filename, "for the Next.js app");

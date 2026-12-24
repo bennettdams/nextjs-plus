@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
-import { cacheTags, gated } from "nextjs-plus/cache";
+import { cacheTags, gated } from "nextjs-plus/server";
 import { testRevision } from "../(e2e)/test-revision";
 import { labels } from "../todos/filters";
 import { tags, type Label } from "../todos/tags";

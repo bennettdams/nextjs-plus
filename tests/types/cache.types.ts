@@ -5,7 +5,7 @@ import {
   revalidateTags,
   tag,
   updateTags,
-} from "nextjs-plus/cache";
+} from "nextjs-plus/server";
 
 type WorkspaceId = string & { readonly workspace: true };
 declare const workspaceId: WorkspaceId;

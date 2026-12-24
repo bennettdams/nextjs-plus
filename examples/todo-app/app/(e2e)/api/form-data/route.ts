@@ -1,4 +1,4 @@
-import { parseFormData } from "nextjs-plus/form-data";
+import { parseFormData } from "nextjs-plus";
 import { fields, todo } from "../../form-data/schema";
 
 export async function POST(request: Request) {

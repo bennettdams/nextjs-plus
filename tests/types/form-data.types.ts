@@ -1,6 +1,6 @@
 import { expectTypeOf } from "vitest";
 import { z } from "zod";
-import { formFields, parseFormData } from "nextjs-plus/form-data";
+import { formFields, parseFormData } from "nextjs-plus";
 
 const schema = z.strictObject({
   labels: z.array(z.enum(["work", "home"])).readonly(),

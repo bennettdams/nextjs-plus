@@ -4,7 +4,7 @@ import { integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { test } from "vitest";
 import { z } from "zod";
-import { formFields, parseFormData } from "nextjs-plus/form-data";
+import { formFields, parseFormData } from "nextjs-plus";
 
 function form(values) {
   const data = new globalThis.FormData();

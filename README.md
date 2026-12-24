@@ -2,155 +2,205 @@
 
 Type-safe helpers for everyday Next.js App Router tasks: URL filters, links, forms, Server Actions, and cache tags.
 
-Define your fields once with Zod and reuse them on the server, on the client, and in the URL.
-You skip the hand-written parsing, validation, and error mapping between those layers.
-Each helper works on its own, so you can adopt one at a time.
+Write your Zod schemas once and share them between the browser and the server.
+The helpers can be used together, but each works on its own, so you can adopt one at a time.
 
 ## TL;DR
 
-🧩 marks nextjs-plus code. 💡 marks code you write yourself.
+Find **Buy milk** in a filtered list, rename it to **Buy oat milk**, and show the new title on the list and the detail page.
 
-1. **[Search params](#1-search-params)** · `nextjs-plus/search-params`
+🧩 marks helpers from **nextjs-plus**. 💡 marks code you write for your app.
 
-   🧩 Declare each query parameter once with Zod, so Server and Client Components read the URL into the same typed values with defaults for missing or invalid input.
+1. **[Search params](#1-search-params)** · `nextjs-plus`
 
-   💡 **Example:** Read `?page=2&labels=home&labels=work` as the number `2` and a list of two labels.
+   🧩 Use one Zod schema per query parameter to read typed values on the server and the client.
+
+   💡 Read `?page=2&labels=home&labels=work` as page **2** with both **home** and **work** selected.
 
    ```ts
-   // 💡 Bring your own schemas
-   const page = z.coerce.number().int().positive();
+   // 💡 Choose the labels a todo can have
    const label = z.enum(["home", "work"]);
 
-   // 🧩 Describe the query once, then read it
-   const filters = defineSearchParams({ page: sp.number(page).default(1), labels: sp.list(label) });
-   const values = filters.parse({ page: "2", labels: ["home", "work"] });
-   // Result: { page: 2, labels: ["home", "work"] }
-   ```
-
-2. **[Typed routes](#2-typed-routes)** · `nextjs-plus/routes`
-
-   🧩 Build links from the route types Next.js generates, so TypeScript flags a mistyped path or a missing parameter before it becomes a broken link.
-
-   💡 **Example:** Link to todo 42 and keep the filters from example 1.
-
-   ```ts
-   // 🧩 TypeScript rejects paths that don't exist in your app
-   const todo = route("/todos/[todoId]", { search: filters });
-   const href = todo.href({ todoId: 42 }, values);
-   // Result: "/todos/42?page=2&labels=home&labels=work"
-   ```
-
-3. **[Client URL state](#3-client-url-state)** · `nextjs-plus/search-params/client`
-
-   🧩 Update URL filters from Client Components with typed values, so your controls show the change immediately while the server renders the new results.
-
-   💡 **Example:** Select the `home` label, reset the page to 1, and add a browser history entry.
-
-   ```ts
-   // 🧩 In a Client Component
-   const { set } = useSearchParamsState(filters);
-
-   // 💡 Bring your own event handler. `null` resets `page` to its default.
-   function showHome() {
-     set({ labels: ["home"], page: null }, { history: "push" });
-   }
-   // Result: The URL becomes "?labels=home". Back restores the old filters.
-   ```
-
-4. **[Form data](#4-form-data)** · `nextjs-plus/form-data`
-
-   🧩 Check `FormData` against a Zod schema without losing repeated values, such as a group of checkboxes.
-
-   💡 **Example:** Keep every checked label and pass the valid filters to `set` from example 3.
-
-   ```ts
-   // 💡 Bring your own schema, reusing `page` and `label` from example 1
-   const schema = z.object({ page: page.nullable(), labels: z.array(label).default([]) });
-
-   // 🧩 Read every value for each field
-   const result = parseFormData(schema, formData);
-   // Result for "page=&labels=home&labels=work": { page: null, labels: ["home", "work"] }
-
-   // 💡 Bring your own logic: pass valid filters to `set` from example 3
-   if (result.success) set(result.data);
-   ```
-
-5. **[Action results](#5-action-results)** · `nextjs-plus/actions`
-
-   🧩 Return success or errors from a Server Action in one typed shape, so the UI can show each error next to its field.
-
-   💡 **Example:** Validate the submission and return either the intent or Zod's field errors.
-
-   ```ts
-   // 💡 Bring your own Server Action and schema (`changeSchema`)
-
-   // 🧩 Validate the form and return Zod's messages with their field names
-   const result = parseFormData(changeSchema, formData);
-   if (!result.success) return fail.fromSchema(result.error);
-
-   // 💡 Bring your own logic: check ownership and save the change
-
-   // 🧩 Return typed data to the client
-   return ok({ intent: result.data.intent });
-   // Result: { status: "success", data: { intent } }
-   // or { status: "error", issues: [{ path, message }] }
-   ```
-
-6. **[Action callbacks](#6-action-callbacks)** · `nextjs-plus/actions/client`
-
-   🧩 Run client code, such as showing a notice, exactly once for each Server Action result.
-
-   💡 **Example:** Show "Completed" or "Deleted" after a successful change and clear the notice on error.
-
-   ```ts
-   // 💡 Bring your own Server Action (`changeTodo`) and notice (`notify`)
-
-   // 🧩 Wrap the action from example 5
-   const save = withCallbacks(changeTodo, {
-     onSuccess: ({ intent }) => notify(intent === "complete" ? "Completed" : "Deleted"),
-     onError: () => notify(""),
+   // 🧩 Describe the page number, repeated labels, and search text
+   const filters = defineSearchParams({
+     page: sp.number(z.number().int().positive()).default(1),
+     labels: sp.list(label),
+     q: sp.string(),
    });
-   const [result, action, pending] = useActionState(save, null);
+
+   // 🧩 Parse the query on the server or the client
+   const values = filters.parse(new URLSearchParams("page=2&labels=home&labels=work"));
+   // { page: 2, labels: ["home", "work"], q: null }
    ```
 
-7. **[Action forms](#7-action-forms)** · `nextjs-plus/actions/client`
+2. **[Typed routes](#2-typed-routes)** · `nextjs-plus`
 
-   🧩 Connect a form to a Zod schema and a Server Action, with browser-side validation and accessible error messages built in.
+   🧩 Build links with TypeScript checks for unknown paths and missing route parameters.
 
-   💡 **Example:** Create a todo with a title field and its error message.
+   💡 Link to **Buy milk** at `/todos/42` and keep the page number and both labels in the URL.
 
    ```tsx
-   // 💡 Bring your own schema (`todoSchema`) and Server Action (`createTodo`)
+   // 🧩 Define a route once. Checks the route against your Next.js pages
+   const todo = route("/todos/[todoId]", { search: filters });
 
-   // 🧩 Connect them
-   const form = useActionForm(todoSchema, createTodo);
-
-   // 💡 Bring your own markup. Spread the helpers onto native elements.
-   <form {...form.props}>
-     <input {...form.fieldProps("title")} aria-label="Title" />
-     <p id={form.errorId("title")}>{form.fieldErrors("title").join(" ")}</p>
-     <button disabled={form.isPending}>Create todo</button>
-   </form>;
+   // 💡 Link to the selected todo
+   function TodoLink() {
+     // 🧩 Keep the current filters in the link
+     const href = todo.href({ todoId: "42" }, values);
+     return <Link href={href}>Buy milk</Link>;
+   }
+   // /todos/42?page=2&labels=home&labels=work
    ```
 
-8. **[Cache helpers](#8-cache-helpers)** · `nextjs-plus/cache`
+3. **[Client URL state](#3-client-url-state)** · `nextjs-plus/client`
 
-   🧩 Name cache tags with typed functions, so the code that caches data and the code that refreshes it always use the same tag.
+   🧩 Update URL filters from a Client Component and show the new selection while Next.js loads the results.
 
-   💡 **Example:** Tag a cached todo and refresh it after a Server Action changes it.
+   💡 Add a **Home** button that shows the first page of home todos and lets **Back** restore the previous filters.
+
+   ```tsx
+   "use client";
+
+   // 💡 Show only home todos when the user clicks Home
+   export function HomeFilter() {
+     // 🧩 Add a history entry so Back restores the filters
+     const { set } = useSearchParamsState(filters, { history: "push" });
+     return <button onClick={() => set({ labels: ["home"], page: null })}>Home</button>;
+   }
+   // The URL becomes /todos?labels=home. Back restores page 2 and both labels.
+   ```
+
+4. **[Form data](#4-form-data)** · `nextjs-plus`
+
+   🧩 Validate `FormData` with Zod and keep every value for fields that accept multiple entries.
+
+   💡 Trim the spaces around **Buy oat milk** and reject a blank title.
 
    ```ts
-   // 🧩 Declare each tag once
-   const tags = defineCacheTags({
-     todo: tag((workspaceId: string, id: string) => [workspaceId, id]),
+   // 💡 Reject titles that contain only spaces
+   const renameSchema = z.object({
+     title: z.string().trim().min(1, "Enter a title."),
    });
 
-   // 🧩 In a cached read. The tag is "todo:w1:42".
-   cacheTags(tags.todo("w1", "42"));
+   const form = new FormData();
+   form.set("title", "  Buy oat milk  ");
 
-   // 💡 Bring your own Server Action. After the write succeeds, refresh the tag.
-   updateTags(tags.todo("w1", "42"));
+   // 🧩 Read the form and apply the schema
+   const result = parseFormData(renameSchema, form);
+   // { success: true, data: { title: "Buy oat milk" } }
    ```
+
+5. **[Action results](#5-action-results)** · `nextjs-plus/server`
+
+   🧩 Return typed data or errors from a Server Action so the form can match each error to its field.
+
+   💡 Write a `renameTodo` action that checks ownership, saves the new title, and returns it to the editor.
+
+   ```ts
+   "use server";
+
+   // 💡 Your Server Action for renaming a todo
+   export async function renameTodo(id: string, _previous: unknown, form: FormData) {
+     // 🧩 Keep each validation message with its field
+     const result = parseFormData(renameSchema, form);
+     if (!result.success) return fail.fromSchema(result.error);
+
+     // 💡 Check ownership and save the title
+     const saved = await saveTitle(id, result.data.title);
+
+     // 🧩 Return a form error or the saved title
+     if (!saved) return fail.root("Todo unavailable.");
+     return ok({ title: saved.title });
+   }
+   ```
+
+6. **[Action callbacks](#6-action-callbacks)** · `nextjs-plus/client`
+
+   🧩 Run a client callback once for each success or error a Server Action returns.
+
+   💡 Show **Saved "Buy oat milk"** after a successful rename or the first error message if the save fails.
+
+   ```ts
+   "use client";
+
+   export function useRenameTodo(id: string, notify: (message: string) => void) {
+     // 🧩 Run one callback per action result
+     const save = withCallbacks(renameTodo.bind(null, id), {
+       // 💡 Show the saved title or the first error
+       onSuccess: ({ title }) => notify(`Saved "${title}"`),
+       onError: ({ issues }) => notify(issues[0].message),
+     });
+     return useActionState(save, null);
+   }
+   ```
+
+7. **[Action forms](#7-action-forms)** · `nextjs-plus/client`
+
+   🧩 Connect a form to a Zod schema and a Server Action to validate input in the browser and display field errors.
+
+   💡 Build a title editor that shows "Enter a title." below a blank input and disables **Save** while the action runs.
+
+   ```tsx
+   "use client";
+
+   export function RenameForm({ id, title }: { id: string; title: string }) {
+     // 🧩 Connect the schema to the Server Action
+     const form = useActionForm(renameSchema, renameTodo.bind(null, id));
+
+     // 💡 Show title errors below the input
+     return (
+       <form {...form.props}>
+         <label>
+           Title <input {...form.fieldProps("title")} defaultValue={form.saved?.title ?? title} />
+         </label>
+         <p id={form.errorId("title")}>{form.fieldError("title")}</p>
+         <p role="alert">{form.rootErrors.join(" ")}</p>
+         <button disabled={form.isPending}>Save</button>
+       </form>
+     );
+   }
+   ```
+
+8. **[Cache helpers](#8-cache-helpers)** · `nextjs-plus/server`
+
+   🧩 Define typed cache tags once and reuse them to refresh related views after a write.
+
+   💡 Refresh the todo page and the **home** list so both show **Buy oat milk**.
+
+   ```ts
+   type Label = "home" | "work";
+
+   // 🧩 Define tags for individual todos and lists
+   const tags = defineCacheTags({
+     todo: tag((workspaceId: string, id: string) => [workspaceId, id]),
+     list: tag((workspaceId: string, label: Label) => [workspaceId, label]),
+   });
+
+   // 💡 Call this from saveTitle after the write succeeds
+   function refreshTodo(workspaceId: string, todo: { id: string; label: Label }) {
+     // 🧩 Refresh the todo and its list together
+     updateTags(tags.todo(workspaceId, todo.id), tags.list(workspaceId, todo.label));
+   }
+   ```
+
+## Table of contents
+
+- [TL;DR](#tldr)
+- [Installation](#installation)
+  - [Requirements](#requirements)
+  - [Choose an import](#choose-an-import)
+- [Features](#features)
+  1. [Search params](#1-search-params)
+  2. [Typed routes](#2-typed-routes)
+  3. [Client URL state](#3-client-url-state)
+  4. [Form data](#4-form-data)
+  5. [Action results](#5-action-results)
+  6. [Action callbacks](#6-action-callbacks)
+  7. [Action forms](#7-action-forms)
+  8. [Cache helpers](#8-cache-helpers)
+- [Development](#development)
+- [Roadmap](#roadmap)
+- [Design principles](#design-principles)
 
 ## Installation
 
@@ -160,54 +210,80 @@ npm install nextjs-plus
 
 ### Requirements
 
-This is a new library, use it at your own risk. It needs Next.js 16 (any version except [16.0.11](#22-path-parameters)), React 19, and Zod `^4.4.0`.
+This library is new. Use it at your own risk. It requires the Next.js 16 App Router (except [16.0.11](#22-path-parameters)), TypeScript, React 19, and Zod `^4.4.0`.
 Features that run in the browser need JavaScript.
-To see every helper working together, [run the todo app](#development).
+
+`route` checks your paths against the route types Next.js generates for your app.
+Run `next typegen` to create them before a standalone type check, including in CI. Both `next dev` and `next build` also create them.
+Until the types exist, `route` rejects every path.
+
+Include `.next/types/**/*.ts` in your `tsconfig.json` and use `"moduleResolution": "bundler"`.
+
+Enable typed routes in [`next.config.ts`](examples/todo-app/next.config.ts) so TypeScript also checks the paths you pass to `Link` and `router.push` without a helper.
+
+```ts
+import type { NextConfig } from "next";
+
+// 💡 Check links against the routes in your app
+const config: NextConfig = { typedRoutes: true };
+
+export default config;
+```
+
+### Choose an import
+
+| Where the code runs                                   | Import               | Available helpers                                             |
+| ----------------------------------------------------- | -------------------- | ------------------------------------------------------------- |
+| Shared between server and client                      | `nextjs-plus`        | Search params, typed routes, and form data                    |
+| Server Components, Server Actions, and Route Handlers | `nextjs-plus/server` | Shared helpers, action results, and cache helpers             |
+| Client Components                                     | `nextjs-plus/client` | Shared helpers, URL state, action callbacks, and action forms |
+
+The [todo app](examples/todo-app/app/todos/actions.ts) uses named imports. All three entry points also support namespace imports.
+For example, use `import * as np from "nextjs-plus/server"` in [`renameTodo`](#5-action-results) to call `np.parseFormData`, `np.fail.fromSchema`, and `np.ok`.
+Import React hooks by name so ESLint can check the Rules of Hooks.
+
+The examples simplify the [todo app](#development) to focus on renaming a todo. The app uses UUIDs where the examples use `42`.
 
 ## Features
 
-## 1. Search params
+### 1. Search params
 
-Next.js gives you query parameters as strings.
-`defineSearchParams(fields)` describes each parameter once and converts it to a typed value and back.
-The server and the browser use the same rules.
+Open `/todos?page=2&labels=home&labels=work`. The URL contains the string `"2"` and two values for `labels`.
+The list needs a number and an array. Define those rules once so the page and its filter controls agree.
 
-💡 **Example:** The todo list filters by page, labels, and search text. The page defaults to 1.
-
-<!-- prettier-ignore -->
 ```ts
 // app/todos/filters.ts
-import { defineSearchParams, sp, type InferSearchParams } from "nextjs-plus/search-params";
+import { defineSearchParams, sp, type InferSearchParams } from "nextjs-plus";
 import { z } from "zod";
 
-// 💡 Bring your own schemas
-export const page = z.coerce.number().int().positive();
+// 💡 Define the labels available in the todo list
 export const label = z.enum(["home", "work"]);
 
-// 🧩 Fields without a default become `null` when missing
+// 🧩 Use page 1 when the URL omits the page number
 export const filters = defineSearchParams({
-	page: sp.number(page).default(1),
-	labels: sp.list(label),
-	q: sp.string(),
+  page: sp.number(z.number().int().positive()).default(1),
+  labels: sp.list(label),
+  q: sp.string(),
 });
 
-// 🧩 The parsed type, for props and helpers
+// 🧩 Infer the type of the parsed filters
 export type Filters = InferSearchParams<typeof filters>;
 ```
 
-### 1.1 Reads and writes
+#### 1.1 Reads and writes
 
-💡 **Example:** Read a query string, change the page, and write it back.
+Use `parse` to read the filters and `serialize` to build a new query.
+When you go back to page 1, the URL can omit `page` because 1 is the default.
 
 ```ts
-// 💡 Bring your own query, such as a page's `searchParams` or `useSearchParams()`
+// 💡 Start with the query from the todo list
 const query = new URLSearchParams("page=2&labels=home&labels=work");
 
-// 🧩 Read the URL into typed values
+// 🧩 Read the page as a number and the labels as an array
 const values = filters.parse(query);
 // { page: 2, labels: ["home", "work"], q: null }
 
-// 🧩 Write typed values back. Default values are left out of the URL.
+// 🧩 Omit the default page from the URL
 filters.serialize({ ...values, page: 1 }).toString();
 // "labels=home&labels=work"
 ```
@@ -217,13 +293,13 @@ filters.serialize({ ...values, page: 1 }).toString();
 | `filters.parse(input, options?)`    | Reads a `URLSearchParams` or a page's `searchParams`. Returns a promise only if you pass one. |
 | `filters.serialize(values)`         | Returns a new `URLSearchParams`. Leaves out defaults and unknown keys.                        |
 | `filters.keys`                      | The parameter names. `filters.keys.page` is `"page"`.                                         |
-| `filters.defaults`                  | The default values: `{ page: 1, labels: null, q: null }`.                                     |
+| `filters.defaults`                  | `{ page: 1, labels: null, q: null }`.                                                         |
 | `InferSearchParams<typeof filters>` | The parsed type. Fields with a default are never `null`.                                      |
 
 In a Server Component, use `await filters.parse(props.searchParams)`.
 In a Client Component, use `filters.parse(useSearchParams())`, or [update the URL with the hook](#3-client-url-state).
 
-### 1.2 Defaults and errors
+#### 1.2 Defaults and errors
 
 Missing, empty, and invalid values fall back to the default, or to `null` if there is none.
 Defaults are checked against the schema when you define the field.
@@ -235,7 +311,7 @@ Defaults are checked against the schema when you define the field.
 | `filters.serialize({ page: 0 })`                       | Throws a `ZodError` for `page`.              |
 | `filters.serialize({ page: null })`                    | Removes `page`. The next read returns `1`.   |
 
-### 1.3 Field types
+#### 1.3 Field types
 
 Each field takes an optional Zod schema. `sp.list` needs a schema for its items.
 
@@ -261,36 +337,61 @@ Schemas must be synchronous and must accept their own output unchanged. Unions, 
 
 </details>
 
-## 2. Typed routes
+### 2. Typed routes
 
-`route(path, options?)` builds links and redirects without string templates.
-TypeScript checks each path against the route types Next.js generates.
-If you rename a page or a parameter, the build fails instead of the link.
+When you open **Buy milk**, the link should keep the page number and labels so you can return to the same list.
+Pass `filters` as the `search` option on both routes.
+TypeScript checks each path against the routes Next.js generates and flags missing parameters such as `todoId`.
 
-Pass `search` to add typed query parameters to the route.
-
-💡 **Example:** The todo app declares all its routes in one file.
-
-<!-- prettier-ignore -->
 ```ts
 // app/routes.ts
-import { route } from "nextjs-plus/routes";
+import { route } from "nextjs-plus";
 import { filters } from "./todos/filters";
 
-// 🧩 Declare each route once
+// 💡 Group the todo routes in one file
 export const routes = {
-	todos: route("/todos", { search: filters }),
-	newTodo: route("/todos/new"),
-	todo: route("/todos/[todoId]", { search: filters }),
-	todoApi: route("/api/todos/[todoId]", { search: filters }),
+  // 🧩 Use the same filters for each route
+  todos: route("/todos", { search: filters }),
+  todo: route("/todos/[todoId]", { search: filters }),
+  todoApi: route("/api/todos/[todoId]", { search: filters }),
 };
-
-// 🧩 Path parameters are encoded. The default page is left out.
-routes.todo.href({ todoId: "Buy milk" }, { page: 1, labels: ["home"] });
-// "/todos/Buy%20milk?labels=home"
 ```
 
-### 2.1 Links and requests
+#### 2.1 Links and requests
+
+`href` starts with an empty query. Pass the current filters as the second argument for a route with path parameters.
+
+```tsx
+// app/todos/todo-link.tsx
+import Link from "next/link";
+import { routes } from "../routes";
+import type { Filters } from "./filters";
+
+type Props = { todo: { id: string; title: string }; values: Filters };
+
+// 💡 Display the title as a link
+export function TodoLink({ todo, values }: Props) {
+  // 🧩 Encode the todo ID and append the filters
+  const href = routes.todo.href({ todoId: todo.id }, values);
+  return <Link href={href}>{todo.title}</Link>;
+}
+```
+
+For todo `42` and the [filters from section 1](#11-reads-and-writes), the link opens `/todos/42?page=2&labels=home&labels=work`.
+On the [todo page](examples/todo-app/app/todos/%5BtodoId%5D/page.tsx), read the query again to build the return link.
+
+```tsx
+// app/todos/[todoId]/back-link.tsx
+import Link from "next/link";
+import { routes } from "../../routes";
+
+// 💡 Link back to the filtered list
+export async function BackLink(props: PageProps<"/todos/[todoId]">) {
+  // 🧩 Keep the filters in the return link
+  const values = await routes.todo.parseSearchParams(props);
+  return <Link href={routes.todos.href(values)}>Back to todos</Link>;
+}
+```
 
 | Call                                                       | What it does                                                                                 |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -299,23 +400,7 @@ routes.todo.href({ todoId: "Buy milk" }, { page: 1, labels: ["home"] });
 | `await routes.todo.parseSearchParams(props)`               | Reads the query in a [page](examples/todo-app/app/todos/%5BtodoId%5D/page.tsx).              |
 | `await routes.todoApi.parseSearchParams(request, context)` | Reads the query in a [Route Handler](examples/todo-app/app/api/todos/%5BtodoId%5D/route.ts). |
 
-`href` starts with an empty query. To keep the current filters, pass them in.
-
-💡 **Example:** The [todo page](examples/todo-app/app/todos/%5BtodoId%5D/page.tsx) reads its filters and links back to the list with the same filters.
-
-<!-- prettier-ignore -->
-```tsx
-// 💡 Bring your own page
-export default async function Page(props: PageProps<"/todos/[todoId]">) {
-	// 🧩 Invalid filters redirect to a clean URL
-	const filters = await routes.todo.parseSearchParams(props);
-
-	// 🧩 Keep the filters on the way back
-	return <Link href={routes.todos.href(filters)}>Back to todos</Link>;
-}
-```
-
-### 2.2 Path parameters
+#### 2.2 Path parameters
 
 | Template                | Argument                      | Path                |
 | ----------------------- | ----------------------------- | ------------------- |
@@ -325,17 +410,16 @@ export default async function Page(props: PageProps<"/todos/[todoId]">) {
 
 Pass raw values. `href` encodes them once. Empty segments, `.`, and `..` throw a `TypeError`.
 
-Route types come from `typedRoutes: true` in [`next.config.ts`](examples/todo-app/next.config.ts).
-Run `next typegen`, `next dev`, or `next build` to update them.
+After you add or rename a page or Route Handler, [regenerate the route types](#requirements).
 For a path Next.js doesn't know about, use `route("/legacy/[id]", { typedRoutes: false })`.
 
-**Known Next.js bug:** some versions (16.0.10, 16.0.11, 16.1.7, 16.2.12, 16.3.8) return HTTP 500 for page IDs that contain `%`.
+Some Next.js versions (16.0.10, 16.0.11, 16.1.7, 16.2.12, 16.3.8) return HTTP 500 for page IDs that contain `%`.
 If your IDs can contain `%`, use a version that passes the [route tests](e2e/tests/routes.spec.ts), such as 16.4.6 or 16.5.2.
 
-### 2.3 Invalid filters
+#### 2.3 Invalid filters
 
 By default, `parseSearchParams` redirects to a URL without the invalid values.
-Choose another behavior with `onInvalid`:
+Use `onInvalid` to change how the route handles invalid values.
 
 | `onInvalid`            | Result for `/todos/42?page=0&labels=home`                           |
 | ---------------------- | ------------------------------------------------------------------- |
@@ -345,41 +429,45 @@ Choose another behavior with `onInvalid`:
 
 In a custom `.refine()` check, return `false` instead of throwing, so the redirect removes the right key.
 
-## 3. Client URL state
+### 3. Client URL state
 
-`useSearchParamsState(definition, defaults?)` lets Client Components change URL filters with typed values.
-Controls show the new value right away while Next.js loads the matching results.
-All controls that use the same definition share their pending changes.
+Back on the list, select **Home** to see only home todos.
+`useSearchParamsState` updates the controls immediately while Next.js loads the results.
+Pass `null` to remove `page` from the URL and return to page 1.
 
-Define `filters` outside the component. Creating it during render discards unsent changes.
-
-💡 **Example:** A **Home** button shows only home todos.
-
-<!-- prettier-ignore -->
 ```tsx
 // app/todos/home-filter.tsx
 "use client";
 
-import { useSearchParamsState } from "nextjs-plus/search-params/client";
+import { useSearchParamsState } from "nextjs-plus/client";
 import { filters } from "./filters";
 
-// 💡 Bring your own component
 export function HomeFilter() {
-	// 🧩 `history: "push"` lets Back restore the previous filters
-	const { set, isPending } = useSearchParamsState(filters, { history: "push" });
+  // 🧩 Let Back restore the previous filters
+  const { values, set, isPending } = useSearchParamsState(filters, { history: "push" });
 
-	return (
-		// 🧩 `null` resets `page` to its default
-		<button aria-busy={isPending} onClick={() => set({ labels: ["home"], page: null })}>
-			Home
-		</button>
-	);
+  // 💡 Highlight Home when no other label is selected
+  const homeOnly = values.labels?.length === 1 && values.labels[0] === "home";
+
+  return (
+    <button
+      aria-pressed={homeOnly}
+      aria-busy={isPending}
+      // 🧩 Remove page to return to page 1
+      onClick={() => set({ labels: ["home"], page: null })}
+    >
+      Home
+    </button>
+  );
 }
 ```
 
-**Result:** At `/todos?page=2&labels=work`, **Home** goes to `/todos?labels=home`. **Back** returns to page 2.
+The URL changes from `/todos?page=2&labels=home&labels=work` to `/todos?labels=home`. With `history: "push"`, **Back** restores page 2 and both labels.
 
-### 3.1 Updates and history
+Define `filters` outside the component so all controls share pending changes.
+Creating a new definition on each render discards unsent changes.
+
+#### 3.1 Updates and history
 
 | Return value           | What it does                                                            |
 | ---------------------- | ----------------------------------------------------------------------- |
@@ -389,7 +477,7 @@ export function HomeFilter() {
 | `reset(options?)`      | Removes all declared filters.                                           |
 | `cancelPending()`      | Drops changes that haven't been sent yet.                               |
 
-You can set these options on the hook or on a single `set` or `reset` call:
+Set options on the hook or override them for one update.
 
 | Option        | Default                                | Alternative                                     |
 | ------------- | -------------------------------------- | ----------------------------------------------- |
@@ -400,77 +488,90 @@ You can set these options on the hook or on a single `set` or `reset` call:
 
 For shallow updates, `selectHistoryState(state)` decides which of your app's fields to keep in `history.state`.
 
-### 3.2 Debounced search
+#### 3.2 Debounced search
 
-💡 **Example:** The [search input](examples/todo-app/app/todos/status-filter.tsx) filters as the user types.
+Type `milk` in the [search input](examples/todo-app/app/todos/status-filter.tsx) to find **Buy milk**.
+The input shows every keystroke. The hook waits 300 ms after the last keystroke before it requests new results.
 
-<!-- prettier-ignore -->
 ```tsx
-// 🧩 `values` includes changes the server hasn't seen yet
-const { values, set } = useSearchParamsState(filters);
+// app/todos/search.tsx
+"use client";
 
-// 💡 Bring your own input
-<input
-	type="search"
-	value={values.q ?? ""}
-	// 🧩 Request results 300 ms after the last keystroke
-	onChange={(event) => set({ q: event.target.value, page: null }, { debounceMs: 300 })}
-/>;
+import { useSearchParamsState } from "nextjs-plus/client";
+import { filters } from "./filters";
+
+// 💡 Search todos as the user types
+export function Search() {
+  // 🧩 Read the latest text, including pending changes
+  const { values, set } = useSearchParamsState(filters);
+  return (
+    <input
+      type="search"
+      aria-label="Search todos"
+      value={values.q ?? ""}
+      // 🧩 Wait 300 ms after the last keystroke
+      onChange={(event) => set({ q: event.target.value, page: null }, { debounceMs: 300 })}
+    />
+  );
+}
 ```
 
-The input updates on every keystroke. Only the request waits.
-
-### 3.3 Links that ask for confirmation
+#### 3.3 Links that ask for confirmation
 
 **Back**, **Forward**, and normal links cancel pending changes.
 If a link can block navigation, for example to ask "Discard changes?", add `data-search-params="manual"` to it.
 Then call `cancelPending()` yourself once the user confirms.
 
-## 4. Form data
+### 4. Form data
 
-`parseFormData(schema, formData, options?)` checks `FormData` against a Zod schema.
-It works in Client Components and Server Actions.
+Open **Buy milk** and change the title to **Buy oat milk**.
+Share a Zod schema between the form and the Server Action. Both trim spaces and reject an empty title.
 
-Unlike `Object.fromEntries(formData)`, it keeps every value of a repeated field, such as checked checkboxes.
-`formFields(schema)` gives you typed names for the `name` attribute.
-
-💡 **Example:** A filter form with an optional page number and any number of labels.
-
-<!-- prettier-ignore -->
 ```ts
-// app/todos/filter-form.ts
-import { formFields, parseFormData } from "nextjs-plus/form-data";
+// app/todos/rename-schema.ts
+import { formFields } from "nextjs-plus";
 import { z } from "zod";
-import { label, page } from "./filters";
 
-// 💡 Bring your own schema, reusing `page` and `label` from section 1
-const schema = z.object({
-	page: page.nullable(),
-	labels: z.array(label).default([]),
+// 💡 Trim the title and reject empty text
+export const renameSchema = z.object({
+  title: z.string().trim().min(1, "Enter a title."),
 });
 
-// 🧩 `fields.labels` is "labels"
-export const fields = formFields(schema);
+// 🧩 Get typed names for the form controls
+export const fields = formFields(renameSchema);
+```
 
-export function readFilters(formData: FormData) {
-	// 🧩 Keeps every checked label
-	return parseFormData(schema, formData);
+`formFields` gives you typed names for HTML controls. For example, `<input name={fields.title} />` submits a field named `title`.
+
+#### 4.1 Results and errors
+
+Pass the original `FormData` to `parseFormData`. You can try both outcomes without rendering the form.
+
+```ts
+import { parseFormData } from "nextjs-plus";
+import { fields, renameSchema } from "./rename-schema";
+
+// 💡 Try a title with extra spaces
+const form = new FormData();
+form.set(fields.title, "  Buy oat milk  ");
+
+// 🧩 Read the title after Zod trims it
+const result = parseFormData(renameSchema, form);
+if (result.success) {
+  console.log(result.data.title); // "Buy oat milk"
+}
+
+// 💡 Try the same form with a blank title
+form.set(fields.title, "   ");
+const invalid = parseFormData(renameSchema, form);
+if (!invalid.success) {
+  console.log(invalid.error.issues[0]?.message); // "Enter a title."
 }
 ```
 
-**Result:** `page=&labels=home&labels=work` becomes `{ page: null, labels: ["home", "work"] }`.
-You can pass it straight to [`set`](#31-updates-and-history).
-
-### 4.1 Results and errors
-
-`parseFormData` returns a normal Zod result:
-
-- If `result.success` is `true`, `result.data` holds the values.
-- If it is `false`, `result.error.issues` lists each invalid field.
-
 The schema must be a flat `z.object` with synchronous fields. Nested objects and unions throw a `TypeError`.
 
-### 4.2 Field rules
+#### 4.2 Field rules
 
 | Input         | Result                                                                                             |
 | ------------- | -------------------------------------------------------------------------------------------------- |
@@ -482,9 +583,28 @@ The schema must be a flat `z.object` with synchronous fields. Nested objects and
 | Date          | Use `z.iso.date()` for a calendar date. `z.date()` needs a full timestamp with a time zone.        |
 | File          | `z.file()` keeps any file with a name. An empty file without a name counts as missing.             |
 
+For a group of checkboxes, use an array so you keep every checked value.
+For example, the [list filters](#1-search-params) can reuse the `label` schema for both checkboxes.
+
+```ts
+import { parseFormData } from "nextjs-plus";
+import { z } from "zod";
+import { label } from "./filters";
+
+// 💡 Allow any number of selected labels
+const labelsSchema = z.object({ labels: z.array(label).default([]) });
+const form = new FormData();
+form.append("labels", "home");
+form.append("labels", "work");
+
+// 🧩 Keep both values submitted under the same name
+const result = parseFormData(labelsSchema, form);
+// { success: true, data: { labels: ["home", "work"] } }
+```
+
 Use plain field names. Line breaks and `%` in a name can change during upload.
 
-### 4.3 Options
+#### 4.3 Options
 
 | Option          | What it does                                                                              |
 | --------------- | ----------------------------------------------------------------------------------------- |
@@ -492,63 +612,86 @@ Use plain field names. Line breaks and `%` in a name can change during upload.
 | `nativeNumbers` | Fields from `<input type="number">`, which always use a dot. For example, `["hours"]`.    |
 | `extra`         | Adds trusted server values, such as `{ authorId }`. Fails if the form sends the same key. |
 
-Pass `extra` as a plain object, for example `{ authorId: session.userId }`.
+Use `extra` when a schema needs a value that the user must not choose, such as the author of a todo.
+Read that value on the server and pass `extra` as a plain object.
+
+```ts
+// app/todos/read-rename.ts
+import { parseFormData } from "nextjs-plus/server";
+import { z } from "zod";
+import { renameSchema } from "./rename-schema";
+
+// 💡 Add the author to the fields from the form
+const authoredSchema = renameSchema.extend({ authorId: z.string() });
+
+export function readRename(form: FormData, session: { userId: string }) {
+  // 🧩 Take the author from the session and reject a form that sends its own
+  return parseFormData(authoredSchema, form, { extra: { authorId: session.userId } });
+}
+// { success: true, data: { title: "Buy oat milk", authorId: "u1" } }
+```
+
+The todo app does this when you [complete or delete a todo](examples/todo-app/app/todos/actions.ts).
 Fields that the schema doesn't declare are ignored.
 
-## 5. Action results
+### 5. Action results
 
-Your UI needs to know whether a Server Action worked and, if not, which field each error belongs to.
-`ok(data)` and `fail` return both cases in one typed shape. Check `result.status` to tell them apart.
-Import them from `nextjs-plus/actions`.
+The Server Action validates the title even if the browser already checked it.
+Return `ok` with the saved title, `fail.fromSchema` for invalid input, or `fail.root` for a problem with the whole form.
 
-💡 **Example:** A Server Action completes or deletes a todo. It reads the author ID from the session, not from the form.
-The [todo buttons](examples/todo-app/app/todos/todo-buttons.tsx) call it through React's `useActionState`.
-
-<!-- prettier-ignore -->
 ```ts
 // app/todos/actions.ts
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { fail, ok } from "nextjs-plus/actions";
-import { parseFormData } from "nextjs-plus/form-data";
-import { z } from "zod";
-import { routes } from "../routes";
+import { fail, ok, parseFormData } from "nextjs-plus/server";
 import { getWorkspace } from "../workspace/store";
-import { changeSchema } from "./todo-schema";
+import { refreshTodo } from "./refresh";
+import { renameSchema } from "./rename-schema";
 
-// 💡 Bring your own schema, extended with a trusted author ID
-const changeWithAuthor = changeSchema.extend({ authorId: z.uuid() });
+// 💡 Rename the todo selected in the editor
+export async function renameTodo(id: string, _previous: unknown, form: FormData) {
+  if (!(form instanceof FormData)) return fail.root("Invalid submission.");
 
-// 💡 Bring your own Server Action
-export async function changeTodo(_previous: unknown, form: FormData) {
-	const workspace = await getWorkspace();
-	// 🧩 An error for the whole form
-	if (!workspace) return fail.root("Open a workspace first.");
+  // 🧩 Return validation errors with their field names
+  const result = parseFormData(renameSchema, form);
+  if (!result.success) return fail.fromSchema(result.error);
 
-	// 🧩 Add the author ID on the server
-	const result = parseFormData(changeWithAuthor, form, { extra: { authorId: workspace.userId } });
-	// 🧩 Return Zod's messages with their field names
-	if (!result.success) return fail.fromSchema(result.error);
+  // 💡 Save the title only if the user owns the todo
+  const saved = await saveTitle(id, result.data.title);
 
-	// 💡 Bring your own logic: check ownership and save the change
-	const { todoId, authorId, intent } = result.data;
-	const todo = workspace.todos.find((item) => item.id === todoId && item.authorId === authorId);
-	if (!todo) return fail.root("Todo unavailable.");
-	if (intent === "complete") todo.status = "done";
-	else workspace.todos = workspace.todos.filter((item) => item !== todo);
-
-	revalidatePath(routes.todos.href());
-	// 🧩 Typed data for the client
-	return ok({ intent });
+  // 🧩 Return a form error or the saved title
+  if (!saved) return fail.root("Todo unavailable.");
+  return ok({ title: saved.title });
 }
-// { status: "success", data: { intent: "complete" } }
-// or { status: "error", issues: [{ path: ["todoId"], message: "Invalid todo ID." }] }
+
+// 💡 Find the todo in the current user's workspace
+async function saveTitle(id: string, title: string) {
+  const workspace = await getWorkspace();
+  if (!workspace) return;
+
+  const todo = workspace.todos.find((item) => item.id === id && item.authorId === workspace.userId);
+  if (!todo) return;
+
+  todo.title = title;
+  refreshTodo(workspace.id, todo);
+  return { title: todo.title };
+}
 ```
 
-The todo app refreshes only the affected views with [cache tags](#83-refresh-related-views) instead of `revalidatePath`.
+`saveTitle` is application code. It checks ownership in the [example app's in-memory store](examples/todo-app/app/workspace/store.ts) and [refreshes both cached views](#83-refresh-related-views).
+In your app, use your own session and database here.
 
-### 5.1 Success and failure
+The form binds the todo ID with `renameTodo.bind(null, id)`.
+React then supplies the previous result and the submitted `FormData`. The action ignores the previous result, so the parameter is named `_previous`.
+
+#### 5.1 Success and failure
+
+Check `result.status` on the client to tell success and failure apart.
+
+| Submitted title      | Result from `renameTodo`                                                        |
+| -------------------- | ------------------------------------------------------------------------------- |
+| `"  Buy oat milk  "` | `{ status: "success", data: { title: "Buy oat milk" } }`                        |
+| `"   "`              | `{ status: "error", issues: [{ path: ["title"], message: "Enter a title." }] }` |
 
 | Call                                    | Result                                                                 |
 | --------------------------------------- | ---------------------------------------------------------------------- |
@@ -558,55 +701,61 @@ The todo app refreshes only the affected views with [cache tags](#83-refresh-rel
 | `fail.fromSchema(error)`                | Copies every Zod message and its path, such as `["items", 2, "name"]`. |
 
 A failure always contains at least one `{ path, message }`. An empty failure throws a `TypeError`.
-Show errors without a matching field in a summary at the top of the form.
+Show errors without a matching field in a form summary.
 
-### 5.2 What reaches the client
+#### 5.2 What reaches the client
 
 Everything you return is sent to the browser. Return only messages and data the user may see.
-`fail.fromSchema` drops the submitted values and keeps only the messages.
+`fail.fromSchema` keeps the paths and messages and drops the submitted values.
 Let unexpected errors and redirects throw as usual.
 
-## 6. Action callbacks
+### 6. Action callbacks
 
-`withCallbacks(action, callbacks)` runs one-time client code, such as closing a dialog or showing a notice, after a Server Action finishes.
-Each result runs its callback once, even if the form has already disappeared.
-For inline errors and loading states, use the state from [`useActionState`](https://react.dev/reference/react/useActionState) instead.
+After the rename succeeds, show **Saved "Buy oat milk"** once.
+If your form already uses React's [`useActionState`](https://react.dev/reference/react/useActionState), wrap the Server Action with `withCallbacks`.
+The callback runs when the action returns, even if the form has since closed.
 
-💡 **Example:** A delete button shows a notice somewhere else on the page.
-
-<!-- prettier-ignore -->
 ```tsx
-// app/todos/delete-button.tsx
+// app/todos/rename-with-notice.tsx
 "use client";
 
-import { withCallbacks } from "nextjs-plus/actions/client";
+import { withCallbacks } from "nextjs-plus/client";
 import { useActionState } from "react";
-import { changeTodo } from "./actions";
-import { changeFields } from "./todo-schema";
+import { renameTodo } from "./actions";
+import { fields } from "./rename-schema";
 
-// 💡 Bring your own component and notice
-export function DeleteButton({ id, notify }: { id: string; notify: (text: string) => void }) {
-	const [result, action, pending] = useActionState(
-		// 🧩 Each result runs exactly one callback
-		withCallbacks(changeTodo, {
-			onSuccess: () => notify("Todo deleted"),
-			onError: () => notify(""),
-		}),
-		null,
-	);
+type Props = { id: string; title: string; notify: (message: string) => void };
 
-	return (
-		// 💡 Bring your own markup. `result` still holds the last result for inline errors.
-		<form action={action}>
-			<input type="hidden" name={changeFields.todoId} value={id} />
-			<button name={changeFields.intent} value="delete" disabled={pending}>Delete</button>
-			{result?.status === "error" && <p role="alert">{result.issues[0].message}</p>}
-		</form>
-	);
+export function useRenameTodo(id: string, notify: (message: string) => void) {
+  // 🧩 Run one callback when the Server Action returns
+  const save = withCallbacks(renameTodo.bind(null, id), {
+    // 💡 Choose the notification for each outcome
+    onSuccess: ({ title }) => notify(`Saved "${title}"`),
+    onError: ({ issues }) => notify(issues[0].message),
+  });
+  return useActionState(save, null);
+}
+
+// 💡 Show the latest saved title in the editor
+export function RenameWithNotice({ id, title, notify }: Props) {
+  const [result, action, pending] = useRenameTodo(id, notify);
+  const savedTitle = result?.status === "success" ? result.data.title : title;
+
+  return (
+    <form action={action}>
+      <label>
+        Title <input name={fields.title} defaultValue={savedTitle} />
+      </label>
+      <button disabled={pending}>Save</button>
+    </form>
+  );
 }
 ```
 
-### 6.1 Callback timing
+Pass your app's `notify` function from a parent Client Component.
+To keep the draft after an error and show validation messages next to the input, use [`useActionForm`](#7-action-forms).
+
+#### 6.1 Callback timing
 
 | The action…        | Runs                                              |
 | ------------------ | ------------------------------------------------- |
@@ -618,72 +767,61 @@ Both callbacks are optional. Rerenders never run them.
 The wrapped action waits for the callback and returns the original result.
 If a callback throws, the wrapped action throws too, even though the server may have saved the change.
 
-### 6.2 Native submission
+#### 6.2 Native submission
 
 Callbacks need JavaScript. If the form must also work before JavaScript loads, see [Action forms: native submission](#73-native-submission).
 
-## 7. Action forms
+### 7. Action forms
 
-`useActionForm(schema, action, options?)` connects a normal HTML form to a Zod schema and a Server Action.
-It validates in the browser, shows each error next to its field, and remembers the last saved data.
-You don't need `useState` for any of this.
+Clear the title and leave the field. The message "Enter a title." appears under the input.
+Type **Buy oat milk** and the error disappears. Select **Save** to submit the new title to [`renameTodo`](#5-action-results).
 
-Pass a [form data schema](#4-form-data) and a Server Action with the signature `(previous, formData)` that returns an [action result](#5-action-results).
-The server still receives the original `FormData`, so always validate and check access there too.
+`useActionForm` manages the submission and validation state.
+It accepts `onSuccess` and `onError` directly, so you can pass the Server Action without wrapping it in `withCallbacks`.
 
-💡 **Example:** An editor for an existing todo.
-
-<!-- prettier-ignore -->
 ```tsx
+// app/todos/rename-form.tsx
 "use client";
 
-import { useActionForm } from "nextjs-plus/actions/client";
-import { saveTodo } from "./actions";
-import { todoOptions, todoSchema } from "./todo-schema";
+import { useActionForm } from "nextjs-plus/client";
+import { renameTodo } from "./actions";
+import { renameSchema } from "./rename-schema";
 
-type Todo = { id: string; title: string; label: "home" | "work"; hours: number | null };
+type Props = { id: string; title: string; notify: (message: string) => void };
 
-// 💡 Bring your own component
-export function EditTodo({ todo }: { todo: Todo }) {
-	// 💡 Bind the todo ID to your Server Action
-	const save = saveTodo.bind(null, todo.id);
-	// 🧩 `todoOptions` reads `hours` the same way the server does
-	const form = useActionForm(todoSchema, save, todoOptions);
-	// 🧩 The data from the last successful save
-	const saved = form.saved ?? todo;
+export function RenameForm({ id, title, notify }: Props) {
+  // 💡 Bind the current todo ID to the Server Action
+  const save = renameTodo.bind(null, id);
 
-	return (
-		// 🧩 Sets the action, event handlers, and `noValidate`
-		<form {...form.props}>
-			<label>
-				Title
-				{/* 🧩 Sets `name`, `aria-invalid`, and `aria-describedby` */}
-				<input {...form.fieldProps("title")} defaultValue={saved.title} />
-			</label>
-			<p id={form.errorId("title")} aria-live="polite">
-				{form.fieldErrors("title").join(" ")}
-			</p>
-			<label>
-				Estimated hours
-				<input {...form.fieldProps("hours")} type="number" step="any" defaultValue={saved.hours ?? ""} />
-			</label>
-			<p id={form.errorId("hours")} aria-live="polite">
-				{form.fieldErrors("hours").join(" ")}
-			</p>
-			<input type="hidden" name={form.fields.label} value={saved.label} />
-			{/* 🧩 Errors that don't belong to a field */}
-			<p aria-live="polite">{form.rootErrors.join(" ")}</p>
-			<button disabled={form.isPending}>Save changes</button>
-			<button type="reset">Reset</button>
-			<p role="status">{form.result?.status === "success" && "Saved"}</p>
-		</form>
-	);
+  // 🧩 Validate the form before calling the action
+  const form = useActionForm(renameSchema, save, {
+    // 💡 Show a notice after a successful rename
+    onSuccess: ({ title }) => notify(`Saved "${title}"`),
+  });
+
+  return (
+    <form {...form.props}>
+      <label>
+        Title
+        {/* 🧩 Connect the input to its error message */}
+        <input {...form.fieldProps("title")} defaultValue={form.saved?.title ?? title} />
+      </label>
+      <p id={form.errorId("title")} aria-live="polite">
+        {form.fieldErrors("title").join(" ")}
+      </p>
+      {/* 🧩 Show errors that apply to the whole form */}
+      <p role="alert">{form.rootErrors.join(" ")}</p>
+      <button disabled={form.isPending}>{form.isPending ? "Saving…" : "Save"}</button>
+      <button type="reset">Reset</button>
+    </form>
+  );
 }
 ```
 
-### 7.1 Validation and messages
+The server receives the original `FormData`. Always validate the submission and check access in the Server Action.
 
-Put every rule in Zod, such as `z.string().trim().min(1, "Enter a title.")`.
+#### 7.1 Validation and messages
+
 `form.props` turns off the browser's own validation popups, so your Zod messages are the only ones users see.
 
 Errors appear when the user leaves a field, and for all fields on submit.
@@ -693,7 +831,7 @@ If validation fails, nothing is sent to the server.
 | API                        | What it does                                                                             |
 | -------------------------- | ---------------------------------------------------------------------------------------- |
 | `props`                    | Spread on `<form>`. Sets the action, event handlers, and `noValidate`.                   |
-| `fields`                   | Typed [field names](#42-field-rules) for the `name` attribute.                           |
+| `fields`                   | Typed [field names](#4-form-data) for the `name` attribute.                              |
 | `fieldProps(name, props?)` | Sets `name`, `aria-invalid`, and `aria-describedby`. Merges your own `aria-describedby`. |
 | `errorId(name)`            | The ID for the field's error element.                                                    |
 | `fieldError(name)`         | The first visible error, or `undefined`.                                                 |
@@ -703,7 +841,7 @@ If validation fails, nothing is sent to the server.
 Server errors for a field stay until the user edits that field.
 For number fields, pass the same [`locale` and `nativeNumbers`](#43-options) here and on the server.
 
-### 7.2 Submission and reset
+#### 7.2 Submission and reset
 
 `form.isPending` is `true` while the action runs. Extra submits during that time are ignored.
 
@@ -713,110 +851,124 @@ For number fields, pass the same [`locale` and `nativeNumbers`](#43-options) her
 | `form.saved`  | The data from the last `ok(data)`. Starts `undefined`. |
 
 If a save fails, the user's input stays in the form.
-If it succeeds, the form resets to its new default values.
-So pass the saved data to `defaultValue` in an editor, as in the [todo form](examples/todo-app/app/todos/todo-form.tsx), and keep the empty defaults in a "create" form.
-If the editor can switch between records, give it a `key`, such as `<EditTodo key={todo.id} todo={todo} />`.
+After a successful save, `form.saved?.title ?? title` makes **Buy oat milk** the new default.
+**Reset** now restores that title. For a creation form, keep the defaults empty.
 
-`reset()` or a reset button clears messages but doesn't cancel a save that is already running.
+If the editor can switch between records, give it a `key` such as `key={todo.id}`.
+See the [todo app's form](examples/todo-app/app/todos/todo-form.tsx) for an editor that also handles labels and estimated hours.
 
-### 7.3 Native submission
+`form.reset()` or a reset button clears messages but doesn't cancel a save that is already running.
 
-Plan for JavaScript: browser validation, callbacks, and keeping the draft only work after the page loads.
+#### 7.3 Native submission
+
+Client validation, callbacks, and draft retention require JavaScript.
 A form in the initial HTML can still post directly to the Server Action, as on the [workspace](examples/todo-app/app/workspace/page.tsx) and [new todo](examples/todo-app/app/todos/new/page.tsx) pages.
 In that case, the server's response replaces the page, so return any values the form should show again.
 
-## 8. Cache helpers
+### 8. Cache helpers
 
-With `"use cache"`, each write must refresh every cached read that shows the changed data.
-These helpers name cache tags with typed functions, so reads and writes can't drift apart.
-They can also check access before every cached read.
+After you rename **Buy milk**, both the todo page and the home list should show **Buy oat milk**.
+Give each cached result a tag. After the write, use the same tags to tell Next.js which results to refresh.
 
-Import them from `nextjs-plus/cache` on the server.
+Import the helpers from `nextjs-plus/server` on the server.
 To use `"use cache"`, enable [Cache Components](https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheComponents) in `next.config.ts`.
 
-### 8.1 Define tags
+#### 8.1 Define tags
 
-Use `tag()` for a fixed tag and `tag(fn)` for a tag that depends on arguments.
+Use `tag()` for a fixed tag and `tag(fn)` when the tag depends on arguments.
+Include the workspace ID so that renaming a todo in one workspace leaves other workspaces alone.
 
-💡 **Example:** The todo app tags its examples, each workspace, each filtered list, and each todo.
-
-<!-- prettier-ignore -->
 ```ts
 // app/todos/tags.ts
-import { defineCacheTags, tag } from "nextjs-plus/cache";
+import { defineCacheTags, tag } from "nextjs-plus/server";
+import type { z } from "zod";
+import type { label } from "./filters";
 
+// 💡 Reuse the labels from the list filters
+export type Label = z.infer<typeof label>;
+
+// 🧩 Give each todo and list a tag within its workspace
 export const tags = defineCacheTags({
-	examples: tag(),
-	todos: tag((workspaceId: string) => workspaceId),
-	list: tag((workspaceId: string, label: "home" | "work") => [workspaceId, label]),
-	todo: tag((workspaceId: string, id: string) => [workspaceId, id]),
+  examples: tag(),
+  list: tag((workspaceId: string, label: Label) => [workspaceId, label]),
+  todo: tag((workspaceId: string, id: string) => [workspaceId, id]),
 });
 
 tags.examples; // "examples"
-tags.todos("42"); // "todos:42"
-tags.todo("a:b", "c"); // "todo:a%3Ab:c"
+tags.todo("w1", "42"); // "todo:w1:42"
+tags.list("w1", "home"); // "list:w1:home"
 ```
 
 - Tag names may use letters, digits, `-`, and `_`.
-- The function returns a string, a number, or a list of them. Each part is encoded on its own, so tags can't collide.
+- The function returns a string, a number, or a list of them. Each part is encoded separately. For example, `tags.todo("a:b", "c")` returns `"todo:a%3Ab:c"`.
 - A tag can be at most 256 characters long. For long values, use a short ID or a hash.
-- Tags aren't secret. Don't put private data in them.
+- Tags aren't secret. Keep private data out of them.
 
-### 8.2 Check access before a cached read
+#### 8.2 Check access before a cached read
 
-A cached result skips the code inside the function, including any access check.
-`gated(guard, query)` runs the guard on every call, even when the result comes from the cache.
-The guard gets the same arguments as the query. It should throw, for example with `notFound()`, to deny access.
+On a cache hit, Next.js skips the function body, including any access checks inside it.
+`gated(guard, query)` runs the guard on every call. The guard gets the query arguments and must throw to deny access.
 
-💡 **Example:** Only members of a workspace can read its todos.
+In the [workspace store](examples/todo-app/app/workspace/store.ts), `getWorkspace` checks the current session and `loadTodos` reads the viewer's todos.
+Keep both cached functions private so callers go through the access check.
 
-<!-- prettier-ignore -->
 ```ts
+// app/workspace/store.ts
 import { notFound } from "next/navigation";
-import { cacheTags, gated } from "nextjs-plus/cache";
-import { getWorkspace } from "../workspace/store";
-import { tags } from "./tags";
+import { cacheTags, gated } from "nextjs-plus/server";
+import { tags, type Label } from "../todos/tags";
 
-// 💡 Bring your own access check. Throw, here with `notFound()`, to deny access.
+// 💡 Check the workspace and viewer against the session
 async function requireAccess(workspaceId: string, viewerId: string) {
-	const workspace = await getWorkspace();
-	if (workspace?.id !== workspaceId || workspace.userId !== viewerId) notFound();
+  const workspace = await getWorkspace();
+  if (workspace?.id !== workspaceId || workspace.userId !== viewerId) notFound();
 }
 
-// 💡 Bring your own cached query. Keep it private.
 async function readTodo(workspaceId: string, viewerId: string, id: string) {
-	"use cache";
-	// 🧩 Tag the result so a write can refresh it
-	cacheTags(tags.todo(workspaceId, id));
-	return loadTodo(workspaceId, viewerId, id);
+  "use cache";
+  // 🧩 Tag this todo so a rename can refresh it
+  cacheTags(tags.todo(workspaceId, id));
+  const todos = await loadTodos(workspaceId, viewerId);
+  return todos.find((todo) => todo.id === id);
 }
 
-// 🧩 Export only the guarded version
+async function readList(workspaceId: string, viewerId: string, label: Label) {
+  "use cache";
+  // 🧩 Tag the list separately for each label
+  cacheTags(tags.list(workspaceId, label));
+  const todos = await loadTodos(workspaceId, viewerId);
+  return todos.filter((todo) => todo.label === label);
+}
+
+// 🧩 Check access on every call, including cache hits
 export const queries = {
-	todo: gated(requireAccess, readTodo),
+  todo: gated(requireAccess, readTodo),
+  list: gated(requireAccess, readList),
 };
 ```
 
-Call `queries.todo` outside any `"use cache"` function, so the guard always runs.
-Pass IDs as plain strings or numbers, not objects.
-If members see different data, include the viewer ID in the arguments so each gets their own cache entry.
+Call `queries.todo` and `queries.list` outside any `"use cache"` function so the guard always runs.
+Pass IDs as strings or numbers. Include the viewer ID in the arguments when viewers see different data.
+For a list that shows both labels, [tag it with both list tags](examples/todo-app/app/workspace/store.ts).
 
-### 8.3 Refresh related views
+#### 8.3 Refresh related views
 
-After a write succeeds, call `updateTags` in the Server Action with every tag that shows the changed data.
+The [Server Action](#5-action-results) calls `refreshTodo` after it saves the title.
+Renaming todo `42` in the home list of workspace `w1` invalidates `todo:w1:42` and `list:w1:home`. The next read of either view waits for fresh data.
 
-💡 **Example:** Save a todo that may have moved to another list.
-
-<!-- prettier-ignore -->
 ```ts
-// 💡 In your Server Action, after the write succeeds
-// 🧩 Refresh the todo, its new list, and its old list. `false` is skipped.
-updateTags(
-	tags.todo(workspaceId, saved.id),
-	tags.list(workspaceId, saved.label),
-	previous && previous !== saved.label && tags.list(workspaceId, previous),
-);
+// app/todos/refresh.ts
+import { updateTags } from "nextjs-plus/server";
+import { tags, type Label } from "./tags";
+
+// 💡 Call this after saving the new title
+export function refreshTodo(workspaceId: string, todo: { id: string; label: Label }) {
+  // 🧩 Invalidate both tags in one call
+  updateTags(tags.todo(workspaceId, todo.id), tags.list(workspaceId, todo.label));
+}
 ```
+
+If an edit moves the todo between lists, [refresh the old list too](examples/todo-app/app/todos/actions.ts).
 
 | Call                                          | What it does                                                                                                                                                                                                                                   |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -830,7 +982,7 @@ They skip `false`, `null`, `undefined`, `""`, and `0`, and remove duplicates.
 
 ## Development
 
-With Node.js 26 and npm, run the [todo app](examples/todo-app/app/todos) from the repository root:
+With Node.js 26 and npm, run the [todo app](examples/todo-app/app/todos) from the repository root.
 
 ```sh
 npm ci
@@ -855,7 +1007,7 @@ The [contributor guide](CONTRIBUTING.md) covers tests, supported versions, and r
 
 ## Design principles
 
-We test each public API in the [todo app](examples/todo-app/app) against these rules:
+We test each public API in the [todo app](examples/todo-app/app).
 
 - Build for JavaScript, but keep a no-JavaScript fallback when it is cheap and doesn't change the API.
 - Each helper solves a common App Router or React problem and imports only what it needs.

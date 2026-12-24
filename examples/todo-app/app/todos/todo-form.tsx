@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionForm } from "nextjs-plus/actions/client";
+import { useActionForm } from "nextjs-plus/client";
 import { routes } from "../routes";
 import { createTodo, saveTodo } from "./actions";
 import { labels } from "./filters";

@@ -1,5 +1,5 @@
 import "server-only";
-import { cacheTag, revalidateTag, updateTag } from "next/cache";
+import { cacheTag, revalidateTag, updateTag } from "next/cache.js";
 import type { CacheTag } from "./tags.js";
 
 export { defineCacheTags, tag } from "./tags.js";

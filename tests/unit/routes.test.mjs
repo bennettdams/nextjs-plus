@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import { NextRequest } from "next/server.js";
-import { route } from "nextjs-plus/routes";
-import { defineSearchParams, sp } from "nextjs-plus/search-params";
+import { defineSearchParams, route, sp } from "nextjs-plus";
 import { z } from "zod";
 
 vi.mock("next/navigation", () => ({

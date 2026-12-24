@@ -1,14 +1,15 @@
+import type { Route } from "next";
 import Link from "next/link";
 import type { useRouter } from "next/navigation";
 import type { NextRequest } from "next/server";
-import { route } from "nextjs-plus/routes";
+import { route } from "nextjs-plus";
 import { filters } from "../../../examples/todo-app/app/todos/filters";
 import { routes } from "../../../examples/todo-app/app/routes";
 
 declare const router: ReturnType<typeof useRouter>;
 declare const props: PageProps<"/todos/[todoId]">;
 const list = routes.todos.href({ status: "done", page: null });
-const detail = routes.todo.href({ todoId: 123 }, { labels: ["home"] });
+const detail = routes.todo.href({ todoId: 123 }, { labels: ["home"] }) satisfies Route;
 router.push(list);
 router.push(detail);
 <Link href={list} />;

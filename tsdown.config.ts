@@ -1,22 +1,22 @@
-import { defineConfig } from "tsdown";
+import { defineConfig, type UserConfig } from "tsdown";
 
-export default defineConfig({
+const shared: UserConfig = {
   entry: {
-    "actions/index": "src/actions/index.ts",
-    "actions/client/index": "src/actions/client/index.ts",
-    "cache/index": "src/cache/index.ts",
-    "form-data/index": "src/form-data/index.ts",
-    "routes/index": "src/routes/index.ts",
-    "search-params/index": "src/search-params/index.ts",
-    "search-params/client/index": "src/search-params/client/index.ts",
+    index: "src/index.ts",
+    server: "src/server.ts",
+    client: "src/client.ts",
   },
-  // The packed entry points are checked for "use client" in prepare-e2e.mjs.
+  // prepare-e2e.mjs checks the "use client" directives in the packed files.
   checks: { moduleLevelDirective: false },
   format: "esm",
   platform: "neutral",
   target: "es2022",
-  dts: true,
-  sourcemap: true,
-  minify: false,
-  clean: true,
-});
+};
+
+export default defineConfig([
+  // Keep one JavaScript file per module. Merged chunks would drop "use client" from
+  // the hooks and pull unused helpers into the app.
+  { ...shared, unbundle: true, dts: false, sourcemap: true, minify: false, clean: true },
+  // Bundle the types. Otherwise apps that emit declarations can't name internal types.
+  { ...shared, dts: { emitDtsOnly: true }, clean: false },
+]);

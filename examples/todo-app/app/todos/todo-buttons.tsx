@@ -1,6 +1,6 @@
 "use client";
 
-import { withCallbacks } from "nextjs-plus/actions/client";
+import { withCallbacks } from "nextjs-plus/client";
 import { createContext, useActionState, useContext, useState, type ReactNode } from "react";
 import { changeTodo } from "./actions";
 import { changeFields, changeSchema } from "./todo-schema";

@@ -1,9 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { fail, ok } from "nextjs-plus/actions";
-import { updateTags } from "nextjs-plus/cache";
-import { parseFormData } from "nextjs-plus/form-data";
+import { fail, ok, parseFormData, updateTags } from "nextjs-plus/server";
 import { z } from "zod";
 import { getWorkspace } from "../workspace/store";
 import { tags, type Label } from "./tags";

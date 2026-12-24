@@ -18,45 +18,30 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    "./actions": {
-      "types": "./dist/actions/index.d.ts",
-      "default": "./dist/actions/index.js"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     },
-    "./actions/client": {
-      "types": "./dist/actions/client/index.d.ts",
-      "default": "./dist/actions/client/index.js"
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
     },
-    "./cache": {
-      "types": "./dist/cache/index.d.ts",
-      "default": "./dist/cache/index.js"
-    },
-    "./form-data": {
-      "types": "./dist/form-data/index.d.ts",
-      "default": "./dist/form-data/index.js"
-    },
-    "./routes": {
-      "types": "./dist/routes/index.d.ts",
-      "default": "./dist/routes/index.js"
-    },
-    "./search-params": {
-      "types": "./dist/search-params/index.d.ts",
-      "default": "./dist/search-params/index.js"
-    },
-    "./search-params/client": {
-      "types": "./dist/search-params/client/index.d.ts",
-      "default": "./dist/search-params/client/index.js"
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
     }
   },
   "scripts": {
     "build": "tsdown",
     "dev": "tsdown --watch",
-    "typecheck": "next typegen examples/todo-app && tsc --noEmit",
-    "lint": "next typegen examples/todo-app && eslint . --max-warnings 0",
+    "typegen": "next typegen examples/todo-app",
+    "typecheck": "npm run e2e:prepare && npm run typegen && tsc --noEmit && tsc -p examples/todo-app",
+    "lint": "npm run e2e:prepare && npm run typegen && eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:unit": "vitest run tests/unit",
-    "test:types": "next typegen examples/todo-app && tsc -p tests/types && tsc -p tests/types/app && tsc -p tests/types/pages-only",
-    "test": "npm run build && npm run typecheck && npm run test:types && npm run test:unit",
+    "test:types": "npm run typegen && tsc -p tests/types && tsc -p tests/types/tsconfig.nodenext.json && tsc -p tests/types/app && tsc -p tests/types/pages-only && tsc -p tests/types/ungenerated",
+    "test": "npm run typecheck && npm run test:types && npm run test:unit",
     "check:package": "publint --strict && attw --pack --profile esm-only",
     "check": "npm run format:check && npm test && npm run lint && npm run check:package",
     "e2e:prepare": "npm run build && node scripts/prepare-e2e.mjs",

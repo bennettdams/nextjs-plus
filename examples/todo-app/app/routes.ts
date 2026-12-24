@@ -1,4 +1,4 @@
-import { route } from "nextjs-plus/routes";
+import { route } from "nextjs-plus";
 import { filters } from "./todos/filters";
 
 export const routes = {

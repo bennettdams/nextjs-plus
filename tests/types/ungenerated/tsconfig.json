@@ -1,0 +1,4 @@
+{
+  "extends": "../pages-only/tsconfig.json",
+  "include": ["*.ts"]
+}

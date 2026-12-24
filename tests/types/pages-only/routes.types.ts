@@ -1,10 +1,10 @@
-import { route } from "nextjs-plus/routes";
+import { route } from "nextjs-plus";
 
 // Next omits RouteContext until the app has its first route.ts file.
 type ParamMap = { "/todos/[todoId]": { todoId: string } };
 declare global {
-  interface PageProps<P extends keyof ParamMap> {
-    params: Promise<ParamMap[P]>;
+  interface PageProps<AppRoute extends keyof ParamMap> {
+    params: Promise<ParamMap[AppRoute]>;
     searchParams: Promise<Record<string, string | string[] | undefined>>;
   }
 }

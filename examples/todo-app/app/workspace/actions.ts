@@ -1,7 +1,6 @@
 "use server";
 
-import { fail, ok } from "nextjs-plus/actions";
-import { parseFormData } from "nextjs-plus/form-data";
+import { fail, ok, parseFormData } from "nextjs-plus/server";
 import { workspaceFields, workspaceSchema } from "./schema";
 import { createWorkspace } from "./store";
 

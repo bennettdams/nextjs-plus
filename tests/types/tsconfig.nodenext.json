@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    // Next.js's own declarations have errors with this resolution.
+    "skipLibCheck": true,
+    "outDir": "../../.pack/types-nodenext"
+  }
+}

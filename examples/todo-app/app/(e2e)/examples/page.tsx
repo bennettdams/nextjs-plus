@@ -1,5 +1,5 @@
 import { testRevision } from "../test-revision";
-import { cacheTags } from "nextjs-plus/cache";
+import { cacheTags } from "nextjs-plus/server";
 import { tags } from "../../todos/tags";
 import { examples } from "../../workspace/store";
 

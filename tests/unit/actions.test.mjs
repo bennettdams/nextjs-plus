@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import { redirect } from "next/navigation.js";
 import { z } from "zod";
-import { fail, ok } from "nextjs-plus/actions";
+import { fail, ok } from "nextjs-plus/server";
 
 vi.mock("server-only", () => ({}));
 

@@ -1,4 +1,4 @@
-import { revalidateTags } from "nextjs-plus/cache";
+import { revalidateTags } from "nextjs-plus/server";
 import { tags } from "../../../todos/tags";
 import { getWorkspace } from "../../../workspace/store";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParamsState } from "nextjs-plus/search-params/client";
+import { useSearchParamsState } from "nextjs-plus/client";
 import { useState } from "react";
 import { routes } from "../../routes";
 import { controlFilters as filters } from "./filters";

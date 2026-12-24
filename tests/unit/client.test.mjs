@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { defineSearchParams, sp } from "nextjs-plus/search-params";
+import { defineSearchParams, sp } from "nextjs-plus";
 import { z } from "zod";
 import { applyPatch, preparePatch, resetQuery } from "../../src/search-params/client/patch.ts";
 

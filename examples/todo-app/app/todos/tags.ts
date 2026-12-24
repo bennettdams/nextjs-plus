@@ -1,4 +1,4 @@
-import { defineCacheTags, tag } from "nextjs-plus/cache";
+import { defineCacheTags, tag } from "nextjs-plus/server";
 import type { labels } from "./filters";
 
 export type Label = (typeof labels)[number];

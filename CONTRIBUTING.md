@@ -1,7 +1,7 @@
 # Developing nextjs-plus
 
 Start with the [design principles](README.md#design-principles) and the
-[implementation plan](IMPLEMENTATION.md). Keep a realistic call site, a type
+[roadmap](README.md#roadmap). Keep a realistic call site, a type
 test and a behavioral test alongside each public API. When fixing a bug, add
 a regression test at the simplest level that reproduces it.
 
@@ -10,9 +10,9 @@ When you edit the README, follow the [required README structure](AGENTS.md#readm
 ## Local setup
 
 Use Node.js 26 and npm from the repository root. The root package is the
-library. The private workspace in `examples/todo-app` is the Next.js consumer. Both
-use one lockfile. Listing `.` in the workspace list lets Changesets discover
-the library as well as the app.
+library. The [todo app](examples/todo-app) is a private workspace that shares
+the root lockfile. Listing `.` in the workspace list lets Changesets discover
+the library.
 
 ```sh
 npm ci
@@ -24,28 +24,41 @@ npm run test:e2e:all
 On Linux add `--with-deps` to the Playwright install command if browser system
 dependencies are missing. The packaging step uses the system `tar` command.
 
-| Command                | What it does                                                         |
-| ---------------------- | -------------------------------------------------------------------- |
-| `npm run build`        | Emit ESM, source maps and declarations with tsdown                   |
-| `npm run dev`          | Watch library sources and rebuild the package                        |
-| `npm test`             | Build, type-check the project and consumer examples, then run Vitest |
-| `npm run check`        | Run formatting, tests, ESLint, publint and Are the Types Wrong?      |
-| `npm run format`       | Format project files with Prettier                                   |
-| `npm run test:e2e`     | Build the package and production app, then run Chromium              |
-| `npm run test:e2e:all` | Run the same journey in Chromium, Firefox and WebKit                 |
+| Command                | What it does                                                    |
+| ---------------------- | --------------------------------------------------------------- |
+| `npm run build`        | Emit ESM, source maps and declarations with tsdown              |
+| `npm run dev`          | Watch library sources and rebuild the package                   |
+| `npm test`             | Build, type-check the library and todo app, then run Vitest     |
+| `npm run check`        | Run formatting, tests, ESLint, publint and Are the Types Wrong? |
+| `npm run format`       | Format project files with Prettier                              |
+| `npm run test:e2e`     | Build the package and production app, then run Chromium         |
+| `npm run test:e2e:all` | Run the same journey in Chromium, Firefox and WebKit            |
 
-The package is ESM-only. The package checks enforce ESM and bundler resolution.
-Add new entry points explicitly in both `tsdown.config.ts` and the package
-export map. Verify that peer dependencies stay external and that directives
-and server-only imports survive the build.
+The package is ESM-only. Export shared helpers from `src/index.ts`, server helpers
+from `src/server.ts`, and client helpers from `src/client.ts`. Both the server
+and client re-export the shared helpers. Within the library, import directly
+from the implementation files.
+
+Put `"use client"` in the file that defines a client helper, not in `src/client.ts`.
+A directive there would stop the shared helpers from working in Server Components.
+The build keeps one JavaScript file per module so the directives survive. The setup
+script lists the files that need one.
+
+Run `npm run typegen` to refresh the todo app's route types. The declaration tests
+use bundler resolution and check the generated routes with `skipLibCheck: false`.
+A second run checks NodeNext resolution, and another checks an app without generated types.
+The app tests also load Next.js's generated link types to check `Link` and `router.push`.
+
+`npm run typecheck` and `npm run lint` first build the library and replace the todo app's
+packed copy, so they always check your latest changes.
 
 ## Browser tests
 
 The app uses Next.js 16 with Cache Components, typed routes, React 19 and
 Zod 4. Each run builds the library, runs `npm pack` and extracts the tarball
 into the app's local `node_modules`. The setup script checks the resolved
-path to catch accidental use of the root workspace link and verifies that
-a deep import fails. The app builds against the shipped files. Playwright
+paths, the three public exports, the client directives, and the server guard.
+It also verifies that deep imports fail. The app builds against the shipped files. Playwright
 starts and stops the production server on `127.0.0.1:3210`.
 
 The app is also the example that library users read. Put pages, endpoints and

@@ -1,8 +1,8 @@
 import { expectTypeOf } from "vitest";
 import { z } from "zod";
 import type { ComponentProps } from "react";
-import { ok, fail } from "nextjs-plus/actions";
-import { useActionForm } from "nextjs-plus/actions/client";
+import { ok, fail } from "nextjs-plus/server";
+import { useActionForm } from "nextjs-plus/client";
 
 const schema = z.object({
   title: z.string(),

@@ -1,4 +1,4 @@
-import { formFields } from "nextjs-plus/form-data";
+import { formFields } from "nextjs-plus";
 import { z } from "zod";
 
 export const workspaceSchema = z.object({

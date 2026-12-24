@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
-import { cacheTag, revalidateTag, updateTag } from "next/cache";
+import { cacheTag, revalidateTag, updateTag } from "next/cache.js";
 import {
   cacheTags,
   defineCacheTags,
@@ -8,10 +8,10 @@ import {
   revalidateTags,
   tag,
   updateTags,
-} from "nextjs-plus/cache";
+} from "nextjs-plus/server";
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/cache", () => ({
+vi.mock("next/cache.js", () => ({
   cacheTag: vi.fn(),
   updateTag: vi.fn(),
   revalidateTag: vi.fn(),

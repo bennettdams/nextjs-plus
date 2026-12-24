@@ -1,8 +1,6 @@
 "use client";
 
-import { parseFormData } from "nextjs-plus/form-data";
-import { defineSearchParams, sp } from "nextjs-plus/search-params";
-import { useSearchParamsState } from "nextjs-plus/search-params/client";
+import { defineSearchParams, parseFormData, sp, useSearchParamsState } from "nextjs-plus/client";
 import { Fragment, useState, type ReactNode } from "react";
 import { routes } from "../routes";
 import { filters, labels, labelsSchema, pageSchema, type Filters } from "./filters";

@@ -6,7 +6,7 @@ type ParseOptions = { onInvalid?: "redirect" | "fallback" | "throw" };
 type IncomingParams = Record<string, unknown>;
 
 // Pages pass (props, options?). Only dynamic pages need params for redirects.
-type PagePath = never extends PageProps<infer Path> ? Path : never;
+type PagePath = never extends PageProps<infer Path> ? Extract<Path, string> : never;
 type PageArgs<Context> = [
   props: { searchParams: Source | Promise<Source> } & Context,
   options?: ParseOptions,
@@ -19,9 +19,12 @@ type PageArgsFor<P extends string> = PageArgs<
 >;
 
 // API endpoints pass (request, context, options?). Next only declares
-// RouteContext when there is a Route Handler. In a page-only app this empty
-// interface infers unknown, so Extract contributes no endpoint paths.
+// RouteContext when there is a Route Handler, and PageProps after type generation.
+// Without them these empty interfaces infer unknown, so Extract contributes no
+// paths. route() then rejects every path instead of accepting any string.
 declare global {
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unused-vars
+  interface PageProps<AppRoute> {}
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unused-vars
   interface RouteContext<AppRouteHandlerRoute> {}
 }

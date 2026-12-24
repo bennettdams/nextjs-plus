@@ -2,7 +2,7 @@ type Part = string | number;
 type Parts = Part | readonly [Part, ...Part[]];
 type Definition = { parts: ((...args: never[]) => Parts) | null };
 
-export type CacheTag = string & { readonly "nextjs-plus/cache": true };
+export type CacheTag = string & { readonly "nextjs-plus/server": true };
 
 export function tag(): { parts: null };
 export function tag<Args extends unknown[]>(

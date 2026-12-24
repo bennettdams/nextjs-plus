@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation.js";
 import { useCallback, useId, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import type { InferSearchParams } from "../index.js";
 import { preparePatch, resetQuery, type Search } from "./patch.js";
