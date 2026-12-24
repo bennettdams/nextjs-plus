@@ -1,6 +1,6 @@
 {
   "name": "nextjs-plus",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A collection of composable, type-safe building blocks for the Next.js App Router.",
   "homepage": "https://github.com/bennettdams/nextjs-plus#readme",
   "files": [

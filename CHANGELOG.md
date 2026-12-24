@@ -1,5 +1,21 @@
 # nextjs-plus
 
+## 1.1.0
+
+### Minor Changes
+
+- Three entry points replace the seven feature imports. The helper names and call signatures stay the same.
+  
+  | Previous import                                                            | New import           |
+  | -------------------------------------------------------------------------- | -------------------- |
+  | `nextjs-plus/search-params`, `nextjs-plus/routes`, `nextjs-plus/form-data` | `nextjs-plus`        |
+  | `nextjs-plus/actions`, `nextjs-plus/cache`                                 | `nextjs-plus/server` |
+  | `nextjs-plus/actions/client`, `nextjs-plus/search-params/client`           | `nextjs-plus/client` |
+  
+  Both environment-specific imports also include the shared helpers. In a Server Action, for example, import `fail`, `ok`, and `parseFormData` together from `nextjs-plus/server`.
+  
+  `route` now rejects every path until Next.js has generated your route types. Before, missing types turned the path check off without an error. Include `.next/types/**/*.ts` in your TypeScript project and run `next typegen` before a standalone type check.
+
 ## 1.0.0
 
 ### Major Changes
