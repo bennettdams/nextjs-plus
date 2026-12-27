@@ -1036,11 +1036,21 @@ The [contributor guide](CONTRIBUTING.md) covers tests, supported versions, and r
 
 ## Roadmap
 
-| Planned              | Purpose                                                           |
-| -------------------- | ----------------------------------------------------------------- |
-| Pagination           | Calculate offsets and handle pages that disappear after a delete. |
-| Drizzle and Postgres | Turn database constraint errors into field errors.                |
-| ESLint plugin        | Flag missing cache tags and exported queries without a guard.     |
+| Planned                 | Purpose                                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------ |
+| Form error fixes        | Return the same errors on the server as in the browser, and keep custom number messages.   |
+| Exported types          | Name action results, failures, and cache tags in your own functions.                       |
+| Form actions            | Parse and validate the form before your Server Action code runs.                           |
+| Combined route parsing  | Read path and search parameters with one call.                                             |
+| Client path parameters  | Read validated path parameters in a Client Component.                                      |
+| Form feedback           | Focus the first invalid field, link to errors from a summary, and choose when to validate. |
+| Native GET search       | Search and filter without JavaScript.                                                      |
+| Multiple submit intents | Apply different validation rules to buttons such as **Save draft** and **Publish**.        |
+| Pagination              | Redirect to the last page when the current page no longer exists.                          |
+| Postgres errors         | Turn database constraint errors into field errors.                                         |
+| Partial edits           | Tell an unchecked box from a field that the form left out.                                 |
+| Concurrent edits        | Keep the user's draft when someone else has saved a newer version.                         |
+| ESLint plugin           | Flag missing cache tags and exported queries without a guard.                              |
 
 ## Design principles
 
