@@ -1,5 +1,5 @@
 type Segment = string | number;
-type ParamEncoding = "raw" | "encoded";
+export type ParamEncoding = "raw" | "encoded";
 type Parts = readonly [Segment, ...Segment[]];
 
 export type Params<
@@ -46,7 +46,7 @@ export function compilePath(path: string) {
   });
 
   return {
-    dynamic: parts.some((part) => typeof part !== "string"),
+    parameters: parts.filter((part) => typeof part !== "string"),
     build(this: void, params: Record<string, unknown> = {}, encoding: ParamEncoding = "raw") {
       const result: string[] = [];
       for (const part of parts) {

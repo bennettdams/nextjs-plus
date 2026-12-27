@@ -14,9 +14,9 @@ test("the client and server re-export the same shared helpers", () => {
   assert.deepEqual(Object.keys(shared).sort(), [
     "defineSearchParams",
     "formFields",
+    "param",
     "parseFormData",
     "route",
-    "sp",
   ]);
 });
 

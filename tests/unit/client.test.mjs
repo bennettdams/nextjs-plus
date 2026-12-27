@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { defineSearchParams, sp } from "nextjs-plus";
+import { defineSearchParams, param } from "nextjs-plus";
 import { z } from "zod";
 import { applyPatch, preparePatch, resetQuery } from "../../src/search-params/client/patch.ts";
 
 const filters = defineSearchParams({
-  status: sp.string(),
-  page: sp.number(z.number().positive()).default(1),
-  labels: sp.list(z.string()),
-  due: sp.date(),
-  ["__proto__"]: sp.string(),
+  status: param.string(),
+  page: param.number(z.number().positive()).default(1),
+  labels: param.list(z.string()),
+  due: param.date(),
+  ["__proto__"]: param.string(),
 });
 
 function patch(current, values, drop = false) {

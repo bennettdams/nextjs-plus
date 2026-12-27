@@ -13,7 +13,7 @@ Find **Buy milk** in a filtered list, rename it to **Buy oat milk**, and show th
 
 1. **[Search params](#1-search-params)** · `nextjs-plus`
 
-   🧩 Use one Zod schema per query parameter to read typed values on the server and the client.
+   🧩 Use `param` to define how the server and the client read each query value.
 
    💡 Read `?page=2&labels=home&labels=work` as page **2** with both **home** and **work** selected.
 
@@ -23,9 +23,9 @@ Find **Buy milk** in a filtered list, rename it to **Buy oat milk**, and show th
 
    // 🧩 Describe the page number, repeated labels, and search text
    const filters = defineSearchParams({
-     page: sp.number(z.number().int().positive()).default(1),
-     labels: sp.list(label),
-     q: sp.string(),
+     page: param.number(z.number().int().positive()).default(1),
+     labels: param.list(label),
+     q: param.string(),
    });
 
    // 🧩 Parse the query on the server or the client
@@ -35,13 +35,14 @@ Find **Buy milk** in a filtered list, rename it to **Buy oat milk**, and show th
 
 2. **[Typed routes](#2-typed-routes)** · `nextjs-plus`
 
-   🧩 Build links with TypeScript checks for unknown paths and missing route parameters.
+   🧩 Check paths against your Next.js routes and validate path parameters when you build links or read requests.
 
    💡 Link to **Buy milk** at `/todos/42` and keep the page number and both labels in the URL.
 
    ```tsx
-   // 🧩 Define a route once. Checks the route against your Next.js pages
-   const todo = route("/todos/[todoId]", { search: filters });
+   // 🧩 Check the todo ID on the way in and out
+   const params = { todoId: param.string(z.string().regex(/^\d+$/)) };
+   const todo = route("/todos/[todoId]", { params, search: filters });
 
    // 💡 Link to the selected todo
    function TodoLink() {
@@ -253,7 +254,7 @@ The list needs a number and an array. Define those rules once so the page and it
 
 ```ts
 // app/todos/filters.ts
-import { defineSearchParams, sp, type InferSearchParams } from "nextjs-plus";
+import { defineSearchParams, param, type InferSearchParams } from "nextjs-plus";
 import { z } from "zod";
 
 // 💡 Define the labels available in the todo list
@@ -261,9 +262,9 @@ export const label = z.enum(["home", "work"]);
 
 // 🧩 Use page 1 when the URL omits the page number
 export const filters = defineSearchParams({
-  page: sp.number(z.number().int().positive()).default(1),
-  labels: sp.list(label),
-  q: sp.string(),
+  page: param.number(z.number().int().positive()).default(1),
+  labels: param.list(label),
+  q: param.string(),
 });
 
 // 🧩 Infer the type of the parsed filters
@@ -313,26 +314,29 @@ Defaults are checked against the schema when you define the field.
 
 #### 1.3 Field types
 
-Each field takes an optional Zod schema. `sp.list` needs a schema for its items.
+Use `param` for both search and [path parameters](#22-path-parameters).
+Each field takes an optional Zod schema. `param.list` needs a schema for its items.
 
-| Field                 | Accepts in the URL                                                        |
-| --------------------- | ------------------------------------------------------------------------- |
-| `sp.string(schema?)`  | Any text. Keeps spaces and leading zeros.                                 |
-| `sp.number(schema?)`  | Plain decimals such as `-1.5`. Not `+1`, `1e2`, or values with spaces.    |
-| `sp.boolean(schema?)` | Only `true` and `false`.                                                  |
-| `sp.date(schema?)`    | ISO timestamps with a time zone, such as `2026-01-31T09:00Z`. Writes UTC. |
-| `sp.list(item)`       | Repeated keys, such as `labels=home&labels=work`. Keeps order.            |
+| Field                    | Accepts in the URL                                                        |
+| ------------------------ | ------------------------------------------------------------------------- |
+| `param.string(schema?)`  | Any text. Keeps spaces and leading zeros.                                 |
+| `param.number(schema?)`  | Plain decimals such as `-1.5`. Not `+1`, `1e2`, or values with spaces.    |
+| `param.boolean(schema?)` | Only `true` and `false`.                                                  |
+| `param.date(schema?)`    | ISO timestamps with a time zone, such as `2026-01-31T09:00Z`. Writes UTC. |
+| `param.list(item)`       | Repeated keys, such as `labels=home&labels=work`. Keeps order.            |
 
 Scalar fields use the first value if a key appears more than once.
 The helpers convert the text before Zod sees it, so `z.coerce.number()` still rejects `1e2`.
-Schemas must be synchronous and must accept their own output unchanged. Unions, pipes, and transforms aren't supported.
+Schemas must be synchronous. Unions, pipes, and transforms aren't supported.
+A schema can rewrite text, for example with `.trim()`, `.toLowerCase()`, or `.normalize()`, if a second run changes nothing. It can't rewrite numbers or dates.
+To annotate a field that you share between files, import the `ParamField` type.
 
 <details>
 <summary>Edge cases</summary>
 
 - In `labels=home&labels=`, the empty item makes the whole list invalid.
 - When writing, `null`, `""`, and `[]` remove a field. `undefined` throws.
-- `sp.number` uses JavaScript numbers, so very large IDs lose precision. Use `sp.string` for those.
+- In a query, `param.number` rounds integers beyond `Number.MAX_SAFE_INTEGER`. Use `param.string` for larger IDs.
 - Encode the `+` in a time zone offset as `%2B` in the URL.
 
 </details>
@@ -342,18 +346,23 @@ Schemas must be synchronous and must accept their own output unchanged. Unions, 
 When you open **Buy milk**, the link should keep the page number and labels so you can return to the same list.
 Pass `filters` as the `search` option on both routes.
 TypeScript checks each path against the routes Next.js generates and flags missing parameters such as `todoId`.
+Add `params` to validate the ID in links and incoming requests. Here the ID is a string of digits, so `"42"` stays a string.
 
 ```ts
 // app/routes.ts
-import { route } from "nextjs-plus";
+import { param, route } from "nextjs-plus";
+import { z } from "zod";
 import { filters } from "./todos/filters";
+
+// 🧩 Share the ID check between the page and the API
+const params = { todoId: param.string(z.string().regex(/^\d+$/)) };
 
 // 💡 Group the todo routes in one file
 export const routes = {
   // 🧩 Use the same filters for each route
   todos: route("/todos", { search: filters }),
-  todo: route("/todos/[todoId]", { search: filters }),
-  todoApi: route("/api/todos/[todoId]", { search: filters }),
+  todo: route("/todos/[todoId]", { params, search: filters }),
+  todoApi: route("/api/todos/[todoId]", { params, search: filters }),
 };
 ```
 
@@ -397,10 +406,38 @@ export async function BackLink(props: PageProps<"/todos/[todoId]">) {
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `routes.todos.href(search?)`                               | Returns a link to the list.                                                                  |
 | `routes.todo.href(params, search?)`                        | Fills in the path parameters and adds the query.                                             |
+| `await routes.todo.parseParams(props)`                     | Reads and validates the ID in a page.                                                        |
+| `await routes.todoApi.parseParams(request, context)`       | Reads and validates the ID in a Route Handler.                                               |
 | `await routes.todo.parseSearchParams(props)`               | Reads the query in a [page](examples/todo-app/app/todos/%5BtodoId%5D/page.tsx).              |
 | `await routes.todoApi.parseSearchParams(request, context)` | Reads the query in a [Route Handler](examples/todo-app/app/api/todos/%5BtodoId%5D/route.ts). |
 
 #### 2.2 Path parameters
+
+Open `/todos/42` and pass the page props to `parseParams`. It returns `{ todoId: "42" }`.
+Pass the result straight to `href` to link to the same todo.
+
+```tsx
+// app/todos/[todoId]/api-link.tsx
+import { routes } from "../../routes";
+
+// 💡 Link to the API for the current todo
+export async function ApiLink(props: PageProps<"/todos/[todoId]">) {
+  // 🧩 Validate the ID and keep the current filters
+  const params = await routes.todo.parseParams(props);
+  const values = await routes.todo.parseSearchParams(props);
+  return <a href={routes.todoApi.href(params, values)}>View todo JSON</a>;
+}
+```
+
+- When you supply `params`, define every dynamic segment with `param.string()` or `param.number()`. Both accept a Zod schema.
+- For numeric IDs, use `param.number(z.number().int().positive())`. Then `parseParams` returns the number `42` and `href` requires a number. The [decimal rules](#13-field-types) also apply to paths.
+- Path parameters reject integers beyond `Number.MAX_SAFE_INTEGER`, because JavaScript could round them to a different ID. Use `param.string()` for larger IDs.
+- With a numeric ID, `/todos/42` and `/todos/042` open the same page. `href` always writes `/todos/42`. If search engines index the page, use that link as its [canonical URL](https://nextjs.org/docs/app/api-reference/functions/generate-metadata#alternates).
+- For a catch-all such as `[...path]`, the field checks each segment. Only `[[...parts]]` allows omission. Defaults and `param.list()` apply only to search parameters.
+- By default, `parseParams` calls `notFound()` for an invalid path value. Pass `{ onInvalid: "throw" }` as the last argument to get a `ZodError` instead. Invalid writes to a declared field throw a `ZodError`.
+- In a Route Handler, `notFound()` returns status 404. If a page calls `parseParams` inside `<Suspense>`, the user sees the not-found page, but the status stays 200 because Next.js has already started the response.
+
+Without `params`, `href` accepts strings and numbers for each segment. Read incoming values from Next.js directly. These examples omit `params`.
 
 | Template                | Argument                      | Path                |
 | ----------------------- | ----------------------------- | ------------------- |
@@ -408,7 +445,7 @@ export async function BackLink(props: PageProps<"/todos/[todoId]">) {
 | `/files/[...path]`      | `{ path: ["home", "notes"] }` | `/files/home/notes` |
 | `/archive/[[...parts]]` | `{}` or nothing               | `/archive`          |
 
-Pass raw values. `href` encodes them once. Empty segments, `.`, and `..` throw a `TypeError`.
+Pass raw values. `href` encodes them once. Empty segments, `.`, and `..` throw a `TypeError`, or a `ZodError` if you supply `params`.
 
 After you add or rename a page or Route Handler, [regenerate the route types](#requirements).
 For a path Next.js doesn't know about, use `route("/legacy/[id]", { typedRoutes: false })`.

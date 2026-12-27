@@ -1,17 +1,17 @@
 import { expectTypeOf } from "vitest";
 import {
   defineSearchParams,
-  sp,
+  param,
   useSearchParamsState,
   type InferSearchParams,
 } from "nextjs-plus/client";
 import { z } from "zod";
 
 const params = defineSearchParams({
-  status: sp.string(z.enum(["open", "done"])),
-  page: sp.number().default(1),
-  labels: sp.list(z.enum(["home", "work"])),
-  id: sp.string(z.string().brand<"ID">()),
+  status: param.string(z.enum(["open", "done"])),
+  page: param.number().default(1),
+  labels: param.list(z.enum(["home", "work"])),
+  id: param.string(z.string().brand<"ID">()),
 });
 
 const state = useSearchParamsState(params, { history: "push" });

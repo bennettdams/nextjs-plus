@@ -1,4 +1,4 @@
-import { defineSearchParams, sp, type InferSearchParams } from "nextjs-plus";
+import { defineSearchParams, param, type InferSearchParams } from "nextjs-plus";
 import { z } from "zod";
 
 export const labels = ["home", "work"] as const;
@@ -8,10 +8,10 @@ export const pageSchema = z.object({ page: page.nullable() });
 export const labelsSchema = z.object({ labels: z.array(label).default([]) });
 
 export const filters = defineSearchParams({
-  status: sp.string(z.enum(["open", "done"])),
-  page: sp.number(page).default(1),
-  labels: sp.list(label),
-  q: sp.string(),
+  status: param.string(z.enum(["open", "done"])),
+  page: param.number(page).default(1),
+  labels: param.list(label),
+  q: param.string(),
 });
 
 export type Filters = InferSearchParams<typeof filters>;

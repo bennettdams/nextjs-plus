@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { defineSearchParams, sp } from "nextjs-plus";
+import { defineSearchParams, param } from "nextjs-plus";
 import { z } from "zod";
 
 const params = defineSearchParams({
-  q: sp.string(z.string().min(2)),
-  status: sp.string(z.enum(["open", "done"])),
-  page: sp.number(z.number().int().positive()),
-  labels: sp.list(z.enum(["home", "work"])),
-  overdue: sp.boolean(),
-  due: sp.date(),
+  q: param.string(z.string().min(2)),
+  status: param.string(z.enum(["open", "done"])),
+  page: param.number(z.number().int().positive()),
+  labels: param.list(z.enum(["home", "work"])),
+  overdue: param.boolean(),
+  due: param.date(),
 });
 
 test("exposes frozen keys and defaults, with a fresh result for each parse", async () => {
@@ -52,12 +52,15 @@ test("reads page props and URLSearchParams consistently without changing the sou
 });
 
 test("handles parameter names that overlap with object properties", async () => {
-  const special = defineSearchParams({ ["__proto__"]: sp.string(), constructor: sp.string() });
+  const special = defineSearchParams({
+    ["__proto__"]: param.string(),
+    constructor: param.string(),
+  });
   const query = new URLSearchParams("__proto__=blue&constructor=red");
   assert.deepEqual(await special.parse(query), { ["__proto__"]: "blue", constructor: "red" });
   assert.deepEqual(await special.parse({}), special.defaults);
-  assert.equal(defineSearchParams({ 3: sp.string() }).keys[3], "3");
-  assert.throws(() => defineSearchParams({ [Symbol("q")]: sp.string() }), /symbols/);
+  assert.equal(defineSearchParams({ 3: param.string() }).keys[3], "3");
+  assert.throws(() => defineSearchParams({ [Symbol("q")]: param.string() }), /symbols/);
 });
 
 test("drops only malformed fields, including a list with one invalid item", async () => {
@@ -90,19 +93,19 @@ test("distinguishes missing values from malformed ones in strict mode", async ()
 test("coercing schemas validate decoded values and keep strict URL and write rules", () => {
   const page = z.coerce.number().int().positive();
   const filters = defineSearchParams({
-    page: sp.number(page).default(1),
-    done: sp.boolean(z.coerce.boolean()),
+    page: param.number(page).default(1),
+    done: param.boolean(z.coerce.boolean()),
   });
   assert.deepEqual(filters.parse({ page: "2", done: "false" }), { page: 2, done: false });
   assert.equal(filters.serialize({ page: 2 }).toString(), "page=2");
   assert.equal(filters.parse({ page: "1e2" }).page, 1);
   assert.throws(() => filters.parse({ page: "0" }, { onInvalid: "throw" }), z.ZodError);
-  assert.throws(() => sp.number(page).default("1"), z.ZodError);
+  assert.throws(() => param.number(page).default("1"), z.ZodError);
   assert.throws(() => filters.serialize({ page: "2" }), z.ZodError);
 });
 
 test("accepts finite decimals and writes them without exponents", async () => {
-  const numbers = defineSearchParams({ n: sp.number() });
+  const numbers = defineSearchParams({ n: param.number() });
   for (const n of ["1e2", "0x10", "+1", " ", " 1", "1.", ".5", "Infinity", "9".repeat(400)]) {
     assert.equal((await numbers.parse({ n })).n, null, n);
   }
@@ -141,7 +144,7 @@ test("parses zoned timestamps with or without seconds and writes full UTC timest
 
 test("guards the original instant against in-place date overwrites", () => {
   const search = defineSearchParams({
-    due: sp.date(
+    due: param.date(
       z.date().overwrite((date) => {
         date.setUTCDate(date.getUTCDate() + 1);
         return date;
@@ -155,15 +158,15 @@ test("guards the original instant against in-place date overwrites", () => {
 });
 
 test("rejects strings that URLSearchParams would silently replace", () => {
-  const search = defineSearchParams({ q: sp.string(), labels: sp.list(z.string()) });
-  assert.throws(() => defineSearchParams({ ["\ud800"]: sp.string() }), z.ZodError);
-  assert.throws(() => sp.string().default("\udfff"), z.ZodError);
+  const search = defineSearchParams({ q: param.string(), labels: param.list(z.string()) });
+  assert.throws(() => defineSearchParams({ ["\ud800"]: param.string() }), z.ZodError);
+  assert.throws(() => param.string().default("\udfff"), z.ZodError);
   assert.throws(() => search.serialize({ q: "x\ud800" }), z.ZodError);
   assert.throws(() => search.serialize({ labels: ["\udfff"] }), z.ZodError);
 });
 
 test("preserves commas, literal escapes and Unicode across a URL round trip", async () => {
-  const list = defineSearchParams({ labels: sp.list(z.string()) });
+  const list = defineSearchParams({ labels: param.list(z.string()) });
   const labels = ["a,b", "%2C", "%25", "x+y", "café", "100%", "🍎"];
   const query = list.serialize({ labels });
   assert.deepEqual(query.getAll("labels"), labels);
@@ -181,7 +184,7 @@ test("writes in definition order, omitting empty fields and rejecting invalid va
 });
 
 test("uses a validated fallback for absent, empty and invalid pages, including promised inputs", async () => {
-  const page = sp.number(z.number().int().positive());
+  const page = param.number(z.number().int().positive());
   assert.throws(() => page.default(0), z.ZodError);
   const search = defineSearchParams({ page: page.default(1) });
   const strict = { onInvalid: "throw" };
@@ -203,10 +206,10 @@ test("copies mutable defaults and compares dates by instant and lists in order",
   const when = new Date("2026-03-01T10:00:00+01:00");
   const items = ["x", "y"];
   const search = defineSearchParams({
-    when: sp.date().default(when),
-    items: sp.list(z.string()).default(items),
-    count: sp.number().default(0),
-    enabled: sp.boolean().default(false),
+    when: param.date().default(when),
+    items: param.list(z.string()).default(items),
+    count: param.number().default(0),
+    enabled: param.boolean().default(false),
   });
   const original = { when: new Date(when), items: [...items], count: 0, enabled: false };
   when.setTime(0);
@@ -217,7 +220,7 @@ test("copies mutable defaults and compares dates by instant and lists in order",
   assert.deepEqual(search.parse({ items: ["x", ""] }), original);
   assert.equal(search.serialize(original).toString(), "");
   assert.equal(search.serialize({ items: ["y", "x"] }).toString(), "items=y&items=x");
-  const plain = defineSearchParams({ count: sp.number(), enabled: sp.boolean() });
+  const plain = defineSearchParams({ count: param.number(), enabled: param.boolean() });
   assert.equal(plain.serialize({ enabled: false, count: 0 }).toString(), "count=0&enabled=false");
 });
 
@@ -258,7 +261,10 @@ test("reports invalid writes with field paths and never substitutes defaults", (
 });
 
 test("preserves search input spaces unless the app opts into trimming", () => {
-  const search = defineSearchParams({ q: sp.string(), trimmed: sp.string(z.string().trim()) });
+  const search = defineSearchParams({
+    q: param.string(),
+    trimmed: param.string(z.string().trim()),
+  });
   const text = "what is a ";
   const query = search.serialize({ q: text, trimmed: text });
   assert.equal(query.toString(), "q=what+is+a+&trimmed=what+is+a");
@@ -270,7 +276,7 @@ test("preserves search input spaces unless the app opts into trimming", () => {
 test("normalizes once per write and preserves canonical values across round trips", () => {
   let checks = 0;
   const normalized = defineSearchParams({
-    q: sp.string(
+    q: param.string(
       z
         .string()
         .trim()
@@ -279,7 +285,7 @@ test("normalizes once per write and preserves canonical values across round trip
           return true;
         }),
     ),
-    tags: sp.list(z.string().trim()),
+    tags: param.list(z.string().trim()),
   });
   const query = normalized.serialize({ q: " hello ", tags: [" a ", "a,b"] });
   assert.equal(checks, 1);
@@ -293,8 +299,8 @@ test("normalizes once per write and preserves canonical values across round trip
 test("validates the normalized text in the README example for fields, items and defaults", () => {
   const term = z.string().trim().toLowerCase().min(2);
   const search = defineSearchParams({
-    q: sp.string(term).default("all"),
-    tags: sp.list(term),
+    q: param.string(term).default("all"),
+    tags: param.list(term),
   });
   const query = search.serialize({ q: " Milk ", tags: [" Home "] });
   assert.equal(query.toString(), "q=milk&tags=home");
@@ -303,31 +309,31 @@ test("validates the normalized text in the README example for fields, items and 
   assert.equal(search.serialize({ q: " ALL " }).toString(), "");
   assert.throws(() => search.serialize({ q: " a " }), z.ZodError);
   assert.throws(() => search.serialize({ tags: [" a "] }), z.ZodError);
-  assert.throws(() => sp.string(term).default(" a "), z.ZodError);
-  assert.throws(() => sp.list(term).default([" a "]), z.ZodError);
+  assert.throws(() => param.string(term).default(" a "), z.ZodError);
+  assert.throws(() => param.list(term).default([" a "]), z.ZodError);
 });
 
 test("accepts a reused enum and identifies unsupported unions when defining fields", () => {
   const action = z.object({ status: z.enum(["open", "done"]) });
-  const search = defineSearchParams({ status: sp.string(action.shape.status) });
+  const search = defineSearchParams({ status: param.string(action.shape.status) });
   assert.equal(search.parse({ status: "done" }).status, "done");
   const union = z.union([z.literal("open"), z.literal("done")]);
-  assert.throws(() => sp.string(union), { name: "TypeError", message: /"union"/ });
-  assert.throws(() => sp.list(union), { name: "TypeError", message: /"union"/ });
+  assert.throws(() => param.string(union), { name: "TypeError", message: /"union"/ });
+  assert.throws(() => param.list(union), { name: "TypeError", message: /"union"/ });
 });
 
 test("rejects one-way transforms and asynchronous validation", () => {
   const suffix = z.string().transform((value) => value + "!");
-  assert.throws(() => sp.string(suffix), /transform/);
-  assert.throws(() => sp.list(suffix), /transform/);
-  const search = defineSearchParams({ q: sp.string(z.string().refine(async () => true)) });
+  assert.throws(() => param.string(suffix), /transform/);
+  assert.throws(() => param.list(suffix), /transform/);
+  const search = defineSearchParams({ q: param.string(z.string().refine(async () => true)) });
   assert.throws(() => search.parse({ q: "hi" }), /synchronous/);
   assert.throws(() => search.serialize({ q: "hi" }), /synchronous/);
 });
 
 test("retains the reason for each fallback internally", async () => {
   const { parseFields } = await import("../../src/search-params/parse.ts");
-  const field = sp.number(z.number().positive()).default(1);
+  const field = param.number(z.number().positive()).default(1);
   const result = parseFields({ a: field, b: field, c: field, d: field }, { b: "", c: "0", d: "1" });
   assert.deepEqual(result.values, { a: 1, b: 1, c: 1, d: 1 });
   assert.deepEqual(Object.fromEntries(result.states), {
@@ -344,29 +350,58 @@ test("retains the reason for each fallback internally", async () => {
 
 test("rejects one-way overwrites, invalid timestamps and values that cannot round-trip", () => {
   const search = defineSearchParams({
-    q: sp.string(z.string().overwrite((v) => v + "!")),
-    tags: sp.list(z.string().overwrite((v) => v + "!")),
-    day: sp.date(),
+    q: param.string(z.string().overwrite((v) => v + "!")),
+    tags: param.list(z.string().overwrite((v) => v + "!")),
+    day: param.date(),
   });
   assert.throws(() => search.serialize({ q: "bad" }), /transformation/);
   assert.throws(() => search.parse({ tags: ["bad"] }), /transformation/);
   assert.throws(() => search.serialize({ day: new Date("+010000-01-01T00:00:00Z") }), z.ZodError);
 });
 
+test.each([
+  ["Unicode normalization", z.string().normalize(), "cafe\u0301", "caf\u00e9"],
+  [
+    "slugs",
+    z.string().overwrite((v) => v.toLowerCase().replaceAll(" ", "-")),
+    "Buy milk",
+    "buy-milk",
+  ],
+  ["collapsed spaces", z.string().overwrite((v) => v.replace(/ +/g, " ")), "Buy  milk", "Buy milk"],
+])("accepts text changes that settle after one run: %s", (_, schema, input, output) => {
+  const search = defineSearchParams({ q: param.string(schema), tags: param.list(schema) });
+  const expected = { q: output, tags: [output, "ok"] };
+  assert.deepEqual(search.parse({ q: input, tags: [input, "ok"] }), expected);
+  const query = search.serialize({ q: input, tags: [input, "ok"] });
+  assert.deepEqual(search.parse(query), expected);
+  assert.equal(search.serialize(search.parse(query)).toString(), query.toString());
+  assert.equal(param.string(schema).default(input).fallback, output);
+});
+
+test("rejects text that changes again on the next run and any rewritten number", () => {
+  const swap = z.string().overwrite((v) => (v === "a" ? "bb" : v === "bb" ? "BB" : v));
+  const search = defineSearchParams({
+    q: param.string(swap),
+    n: param.number(z.number().overwrite(Math.round)),
+  });
+  assert.throws(() => search.parse({ q: "a" }), /transformation/);
+  assert.throws(() => search.parse({ n: "1.5" }), /transformation/);
+});
+
 test("supports empty lists as defaults without sharing them", () => {
-  const search = defineSearchParams({ tags: sp.list(z.string()).default([]) });
+  const search = defineSearchParams({ tags: param.list(z.string()).default([]) });
   assert.deepEqual(search.parse({ tags: "" }), { tags: [] });
   assert.equal(search.serialize({ tags: [] }).toString(), "");
   assert.notEqual(search.defaults.tags, search.defaults.tags);
 });
 
-test("uses sp fields consistently and lets a cleared search box default to empty text", () => {
-  assert.throws(() => defineSearchParams({ q: z.string() }), /sp helper/);
-  const search = defineSearchParams({ q: sp.string().default("") });
+test("uses param fields consistently and lets a cleared search box default to empty text", () => {
+  assert.throws(() => defineSearchParams({ q: z.string() }), /param helper/);
+  const search = defineSearchParams({ q: param.string().default("") });
   assert.equal(search.parse({}).q, "");
   assert.equal(search.serialize({ q: "" }).toString(), "");
-  assert.throws(() => sp.string(z.string()).default(""), z.ZodError);
-  const status = sp.string(z.enum(["", "open"]));
+  assert.throws(() => param.string(z.string()).default(""), z.ZodError);
+  const status = param.string(z.enum(["", "open"]));
   assert.throws(() => status.default(""), z.ZodError);
   const filters = defineSearchParams({ status: status.default("open") });
   assert.equal(filters.parse({ status: "" }, { onInvalid: "throw" }).status, "open");
@@ -375,8 +410,8 @@ test("uses sp fields consistently and lets a cleared search box default to empty
 
 test("JavaScript clear values take precedence over field validation", () => {
   const search = defineSearchParams({
-    page: sp.number().default(1),
-    labels: sp.list(z.string()).default(["home"]),
+    page: param.number().default(1),
+    labels: param.list(z.string()).default(["home"]),
   });
   const query = search.serialize({ page: [], labels: "" });
   assert.equal(query.toString(), "");

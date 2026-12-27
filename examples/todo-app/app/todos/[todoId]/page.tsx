@@ -6,8 +6,8 @@ import { changeSchema } from "../todo-schema";
 import { TodoForm } from "../todo-form";
 
 async function Detail(props: PageProps<"/todos/[todoId]">) {
+  const { todoId } = await routes.todo.parseParams(props);
   const filters = await routes.todo.parseSearchParams(props);
-  const { todoId } = await props.params;
   const session = await getSession();
   const detail =
     session && changeSchema.shape.todoId.safeParse(todoId).success
@@ -17,7 +17,7 @@ async function Detail(props: PageProps<"/todos/[todoId]">) {
   return (
     <>
       <h1 data-test-revision={detail?.revision}>
-        {todo?.title ?? (session ? "Todo unavailable." : decodeURIComponent(todoId))}
+        {todo?.title ?? (session ? "Todo unavailable." : todoId)}
       </h1>
       {todo && (
         <TodoForm

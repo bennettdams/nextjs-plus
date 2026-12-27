@@ -1,15 +1,17 @@
+import { expectTypeOf } from "vitest";
+import { z } from "zod";
 import type { Route } from "next";
 import Link from "next/link";
 import type { useRouter } from "next/navigation";
 import type { NextRequest } from "next/server";
-import { route } from "nextjs-plus";
+import { param, route } from "nextjs-plus";
 import { filters } from "../../../examples/todo-app/app/todos/filters";
 import { routes } from "../../../examples/todo-app/app/routes";
 
 declare const router: ReturnType<typeof useRouter>;
 declare const props: PageProps<"/todos/[todoId]">;
 const list = routes.todos.href({ status: "done", page: null });
-const detail = routes.todo.href({ todoId: 123 }, { labels: ["home"] }) satisfies Route;
+const detail = routes.todo.href({ todoId: "123" }, { labels: ["home"] }) satisfies Route;
 router.push(list);
 router.push(detail);
 <Link href={list} />;
@@ -31,7 +33,7 @@ routes.todo.href({ id: 1 });
 // @ts-expect-error Dynamic redirects require current page params.
 await routes.todo.parseSearchParams({ searchParams: props.searchParams });
 // @ts-expect-error Only defined filters are writable.
-routes.todo.href({ todoId: 1 }, { label: "home" });
+routes.todo.href({ todoId: "1" }, { label: "home" });
 // @ts-expect-error Only valid statuses are writable.
 routes.todos.href({ status: "closed" });
 // @ts-expect-error No search definition.
@@ -99,3 +101,88 @@ void missing;
 const external = route("/other/[todoId]", { typedRoutes: false, search: filters });
 await external.parseSearchParams(request, context);
 await external.parseSearchParams(props);
+
+// A field describes one segment on both reads and writes.
+const id = param.number(z.coerce.number().int().positive());
+const numeric = route("/todos/[todoId]", { params: { todoId: id }, search: filters });
+const parsed = await numeric.parseParams(props);
+expectTypeOf(parsed.todoId).toEqualTypeOf<number>();
+router.push(numeric.href(parsed, await numeric.parseSearchParams(props)));
+numeric.href({ todoId: 42 });
+await numeric.parseParams({ params: { todoId: "42" } }, { onInvalid: "throw" });
+// @ts-expect-error Coercion only applies on reads.
+numeric.href({ todoId: "42" });
+// @ts-expect-error A path field cannot be cleared.
+numeric.href({ todoId: null });
+// @ts-expect-error The search definition still checks values.
+numeric.href(parsed, { status: "archived" });
+// @ts-expect-error A page takes props.
+await numeric.parseParams(request, context);
+// @ts-expect-error Path params have no fallback.
+await numeric.parseParams(props, { onInvalid: "fallback" });
+// @ts-expect-error Only routes declaring params have a parser.
+void route("/todos/[todoId]").parseParams;
+route("/todos/[todoId]").href({ todoId: 123 });
+const api = route("/api/todos/[todoId]", {
+  params: { todoId: param.string(z.uuid().brand<"ID">()) },
+});
+const apiParams = await api.parseParams(request, context);
+api.href(apiParams);
+// @ts-expect-error A raw string has no ID brand.
+api.href({ todoId: "42" });
+// @ts-expect-error A handler must use its request and context.
+await api.parseParams(props);
+// @ts-expect-error Wrong handler context.
+await api.parseParams(request, listContext);
+// @ts-expect-error No query parser without search.
+void api.parseSearchParams;
+
+const localized = route("/[locale]/[...path]", {
+  typedRoutes: false,
+  params: { locale: param.string(z.enum(["en", "de"])), path: id },
+});
+const segments = await localized.parseParams({ params: { locale: "en", path: ["1"] } });
+expectTypeOf(segments.locale).toEqualTypeOf<"en" | "de">();
+expectTypeOf(segments.path).toEqualTypeOf<readonly [number, ...number[]]>();
+localized.href(segments);
+localized.href({ locale: "de", path: [42, 43] });
+// @ts-expect-error Enum choices are preserved.
+localized.href({ locale: "fr", path: [42] });
+// @ts-expect-error Catch-alls stay nonempty.
+localized.href({ locale: "en", path: [] });
+// @ts-expect-error Each segment must match the field.
+localized.href({ locale: "en", path: [42, "43"] });
+const optional = route("/archive/[[...parts]]", {
+  typedRoutes: false,
+  params: { parts: id },
+  search: filters,
+});
+optional.href();
+optional.href({}, { page: 2 });
+optional.href({ parts: [1] });
+optional.href(await optional.parseParams({ params: {} }));
+// @ts-expect-error Present optional catch-all values must be nonempty.
+optional.href({ parts: [] });
+
+// @ts-expect-error The path must exist.
+route("/deleted/[todoId]", { params: { todoId: id } });
+// @ts-expect-error Static routes don't have path parameters.
+route("/todos", { params: {} });
+// @ts-expect-error The template determines field names.
+route("/todos/[todoId]", { params: { id } });
+const extra = { todoId: id, other: id };
+// @ts-expect-error Extra fields in variables are also rejected.
+route("/todos/[todoId]", { params: extra });
+// @ts-expect-error Every parameter needs a field.
+route("/[locale]/[id]", { typedRoutes: false, params: { id } });
+const defaultId = id.default(1);
+// @ts-expect-error Path segments cannot have defaults.
+route("/todos/[todoId]", { params: { todoId: defaultId } });
+// @ts-expect-error String defaults are also disallowed.
+route("/todos/[todoId]", { params: { todoId: param.string().default("42") } });
+// @ts-expect-error The template, not a list field, determines cardinality.
+route("/[...path]", { typedRoutes: false, params: { path: param.list(z.string()) } });
+// @ts-expect-error Unsupported path field.
+route("/todos/[todoId]", { params: { todoId: param.boolean() } });
+// @ts-expect-error Unsupported path field.
+route("/todos/[todoId]", { params: { todoId: param.date() } });

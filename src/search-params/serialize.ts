@@ -1,17 +1,7 @@
 import { z } from "zod";
-import { validate, type Shape, type Value, type Writes } from "./fields.js";
-
-function formatNumber(value: number) {
-  if (Object.is(value, -0)) return "-0";
-  // String(number) can emit exponents, which the decimal parser rejects.
-  const [mantissa = "", exponent] = Math.abs(value).toString().split("e");
-  if (!exponent) return String(value);
-  const digits = mantissa.replace(".", "");
-  const point = 1 + Number(exponent);
-  const sign = value < 0 ? "-" : "";
-  if (point <= 0) return sign + "0." + "0".repeat(-point) + digits;
-  return sign + digits.padEnd(point, "0");
-}
+import { formatNumber } from "../decode.js";
+import { validate, type Value } from "../params/fields.js";
+import type { Shape, Writes } from "./shape.js";
 
 function encode(value: Value): readonly string[] {
   if (typeof value === "number") return [formatNumber(value)];

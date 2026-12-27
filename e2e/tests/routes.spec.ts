@@ -83,3 +83,26 @@ test("a dynamic API redirect preserves the original ID and valid filters", async
     });
   }
 });
+
+test("numeric path params validate requests and round-trip through href", async ({ request }) => {
+  const response = await request.get("/api/pages/002");
+  expect(await response.json()).toEqual({ page: 2, href: "/api/pages/2" });
+  for (const id of ["0", "1e2", "0x10", "1.5"]) {
+    const invalid = await request.get("/api/pages/" + id);
+    expect(invalid.status(), id).toBe(404);
+  }
+});
+
+test("a streamed page shows the not-found page for an invalid path param", async ({ page }) => {
+  const valid = await page.goto("/pages/002");
+  expect(valid?.status()).toBe(200);
+  await expect(page.getByRole("heading")).toHaveText("Page 2");
+  await expect(page.getByRole("link")).toHaveAttribute("href", "/pages/2");
+  for (const id of ["0", "abc", "9007199254740993"]) {
+    // Next.js has already sent the status when the streamed content calls notFound().
+    const invalid = await page.goto("/pages/" + id);
+    expect(invalid?.status(), id).toBe(200);
+    await expect(page.getByText("This page could not be found.")).toBeVisible();
+    await expect(page.locator('meta[name="robots"][content="noindex"]').first()).toBeAttached();
+  }
+});

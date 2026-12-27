@@ -1,7 +1,7 @@
-import { defineSearchParams, route, sp } from "nextjs-plus";
+import { defineSearchParams, param, route } from "nextjs-plus";
 
 // The other helpers must work before the first `next typegen`.
-const filters = defineSearchParams({ page: sp.number().default(1) });
+const filters = defineSearchParams({ page: param.number().default(1) });
 filters.parse({}).page.toFixed();
 
 // @ts-expect-error Missing route types must not turn off the path check.

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { decodeDecimal, decodeTimestamp } from "../decode.js";
-import { validate, type Shape, type Values } from "./fields.js";
+import { validate } from "../params/fields.js";
+import type { Shape, Values } from "./shape.js";
 
 export type Source = URLSearchParams | Record<string, string | readonly string[] | undefined>;
 type State = "absent" | "empty" | "invalid" | "valid";

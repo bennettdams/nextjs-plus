@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { urlString, type Defaults, type Shape, type Values, type Writes } from "./fields.js";
+import { urlString } from "../params/fields.js";
 import { parseFields, type Source } from "./parse.js";
 import { serializeFields } from "./serialize.js";
+import type { Defaults, Shape, Values, Writes } from "./shape.js";
 
-export { sp } from "./fields.js";
 // Consumers emitting declarations for shared filters and routes need a public
 // name for this type, which the bundler places in a private shared chunk.
 export type { Source as SearchParamsSource } from "./parse.js";
@@ -23,7 +23,7 @@ export function defineSearchParams<S extends Shape>(shape: S & { [K in keyof S &
   for (const [key, field] of entries) {
     urlString.parse(key);
     if (!field?.schema || !field.kind) {
-      throw new TypeError(`Define search parameter "${key}" with an sp helper`);
+      throw new TypeError(`Define search parameter "${key}" with a param helper`);
     }
   }
   const keys = Object.freeze(Object.fromEntries(entries.map(([key]) => [key, key]))) as {
