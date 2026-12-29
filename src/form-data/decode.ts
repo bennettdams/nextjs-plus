@@ -1,9 +1,10 @@
-import type { z } from "zod";
+import { z } from "zod";
 import { decodeDecimal, decodeTimestamp } from "../decode.js";
 import { describeField, type Field } from "./fields.js";
 import { localizedDecimal } from "./numbers.js";
 
 type FormKey<S extends z.ZodObject> = Exclude<keyof S["shape"], symbol | `$ACTION_${string}`>;
+export type FormName<S extends z.ZodObject> = `${FormKey<S>}`;
 type Names<S extends z.ZodObject> = {
   readonly [K in FormKey<S>]: `${K}`;
 };
@@ -36,8 +37,30 @@ type Unwrap<T> = T extends {
   ? Unwrap<U>
   : T;
 type Scalar<T> = Unwrap<T> extends z.core.$ZodArray<infer U> ? Unwrap<U> : Unwrap<T>;
+
+type Null<T> = T extends { _zod: { def: { type: "nullable" } } }
+  ? null
+  : T extends {
+        _zod: { def: { type: Wrapper; innerType: infer U } | { type: "pipe"; in: infer U } };
+      }
+    ? Null<U>
+    : never;
+
+// Coercing schemas default to unknown input. Use the decoded scalar type
+// before any transforms.
+type Input<T> = unknown extends z.input<T> ? z.output<Unwrap<T>> : z.input<T>;
+// An empty control means null, except for text, where it means "".
+type HiddenValue<T> = [Extract<Input<T>, string>] extends [never]
+  ? Extract<Input<T>, number | boolean | Date> | Null<T>
+  : Extract<Input<T>, string>;
+
+/** The values a hidden control can submit. Read the shape so loose objects keep their keys. */
+export type HiddenValues<S extends z.ZodObject> = {
+  [K in FormKey<S> as `${K}`]: HiddenValue<S["shape"][K]>;
+};
+
 type Numeric = z.core.$ZodType<number> & { _zod: { def: { type: "number" | "literal" | "enum" } } };
-type NumberKey<S extends z.ZodObject> = {
+export type NumberKey<S extends z.ZodObject> = {
   [K in FormKey<S>]: Scalar<S["shape"][K]> extends Numeric ? `${K}` : never;
 }[FormKey<S>];
 
@@ -103,6 +126,8 @@ export function decodeFormData<S extends z.ZodObject>(
     nativeNumbers.set(key, field);
   }
   const issues: z.core.$ZodIssue[] = [];
+  // Drop malformed values here so the remaining fields can still be checked.
+  const decodedShape = { ...shape };
   function invalid(path: (string | number)[], message: string) {
     issues.push({ code: "custom", path, message });
   }
@@ -118,7 +143,10 @@ export function decodeFormData<S extends z.ZodObject>(
     if (typeof key !== "string" || !Object.hasOwn(shape, key) || key.startsWith("$ACTION_")) {
       throw new TypeError(`Unknown extra field "${String(key)}"`);
     }
-    if (form.has(key)) invalid([key], "Field supplied twice");
+    if (form.has(key)) {
+      invalid([key], "Field supplied twice");
+      delete decodedShape[key];
+    }
     input[key] = extra[key];
   }
 
@@ -129,6 +157,7 @@ export function decodeFormData<S extends z.ZodObject>(
     const entries = form.getAll(key);
     if (!field.multiple && entries.length > 1) {
       invalid([key], "Expected a single value");
+      delete decodedShape[key];
       continue;
     }
     // Browsers submit an unnamed empty file when no file was selected.
@@ -138,14 +167,33 @@ export function decodeFormData<S extends z.ZodObject>(
     );
     if (!values.length) continue;
     const parseNumber = nativeNumber ? decodeDecimal : defaultNumber;
+    const failed = new Set<number>();
     const decoded = values.map((value, index) =>
       decode(field, value, parseNumber, (message) => {
-        invalid(field.multiple ? [key, index] : [key], message);
+        failed.add(index);
+        const path = field.multiple ? [key, index] : [key];
+        // Optional and defaulted fields can accept undefined. Resolve the
+        // scalar's error against the submitted value before that happens.
+        const resolved = z.core.util.finalizeIssue(
+          { code: "invalid_type", expected: field.kind, inst: field.schema, input: value, path },
+          { error: () => message },
+          z.config(),
+        );
+        // Keep the public decoder issue code even when Zod supplies the text.
+        invalid(path, resolved.message);
       }),
     );
+    if (failed.size) {
+      const { item } = field;
+      // Check the other items at their original index, without the array's rules.
+      if (item) {
+        const items = decoded.map((_, index) => (failed.has(index) ? z.unknown() : item));
+        decodedShape[key] = z.tuple(items as [z.core.$ZodType, ...z.core.$ZodType[]]);
+      } else delete decodedShape[key];
+    }
     if (field.multiple) input[key] = decoded;
     else if (decoded[0] !== undefined) input[key] = decoded[0];
   }
 
-  return { input, issues };
+  return { input, issues, decodedShape };
 }

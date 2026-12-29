@@ -18,11 +18,13 @@ export const todoSchema = z.object({
     .optional(),
 });
 
+export const editSchema = todoSchema.extend({ id: z.uuid("Invalid todo ID.") });
+
 export const todoFields = formFields(todoSchema);
 export const todoOptions = { nativeNumbers: [todoFields.hours] };
 
 export const changeSchema = z.object({
-  todoId: z.uuid("Invalid todo ID."),
+  todoId: editSchema.shape.id,
   intent: z.enum(["complete", "delete"], "Choose Complete or Delete."),
 });
 

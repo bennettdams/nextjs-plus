@@ -1,17 +1,10 @@
 "use server";
 
-import { fail, ok, parseFormData } from "nextjs-plus/server";
-import { workspaceFields, workspaceSchema } from "./schema";
+import { defineFormAction, ok } from "nextjs-plus/server";
+import { workspaceSchema } from "./schema";
 import { createWorkspace } from "./store";
 
-export async function startWorkspace(_previous: unknown, form: FormData) {
-  if (!(form instanceof FormData)) return { ...fail.root("Invalid submission."), name: "" };
-  const result = parseFormData(workspaceSchema, form);
-  if (!result.success) {
-    // Only the name is safe to redisplay. Keep the original text, including spaces.
-    const name = form.get(workspaceFields.name);
-    return { ...fail.fromSchema(result.error), name: typeof name === "string" ? name : "" };
-  }
-  await createWorkspace(result.data.name);
-  return ok(result.data);
-}
+export const startWorkspace = defineFormAction(workspaceSchema, async ({ data }) => {
+  await createWorkspace(data.name);
+  return ok(data);
+});

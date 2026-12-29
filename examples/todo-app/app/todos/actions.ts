@@ -1,88 +1,55 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { fail, ok, parseFormData, updateTags } from "nextjs-plus/server";
-import { z } from "zod";
+import { defineFormAction, ok } from "nextjs-plus/server";
+import type { z } from "zod";
 import { getWorkspace } from "../workspace/store";
-import { tags, type Label } from "./tags";
-import { changeSchema, todoFields, todoOptions, todoSchema } from "./todo-schema";
+import { refreshTodo } from "./refresh";
+import { editSchema, todoOptions, todoSchema } from "./todo-schema";
 
-const changeWithAuthor = changeSchema.extend({ authorId: z.uuid() });
+const duplicateTitle = "This title is already in use.";
 
-function refreshTodo(workspaceId: string, todo: { id: string; label: Label }, previous?: Label) {
-  updateTags(
-    tags.todo(workspaceId, todo.id),
-    tags.list(workspaceId, todo.label),
-    previous && previous !== todo.label && tags.list(workspaceId, previous),
-  );
-}
-
-export async function changeTodo(_previous: unknown, form: FormData) {
+export const createTodo = defineFormAction(todoSchema, todoOptions, async ({ data, fail }) => {
   const workspace = await getWorkspace();
   if (!workspace) return fail.root("Open a workspace first.");
-  if (!(form instanceof FormData)) return fail.root("Invalid submission.");
 
-  const result = parseFormData(changeWithAuthor, form, { extra: { authorId: workspace.userId } });
-  if (!result.success) return fail.fromSchema(result.error);
+  const saved = save(workspace, data);
+  return saved ? ok(saved) : fail.fields({ title: [duplicateTitle] });
+});
 
-  const { todoId, authorId, intent } = result.data;
-  const todo = workspace.todos.find((item) => item.id === todoId && item.authorId === authorId);
+export const saveTodo = defineFormAction(editSchema, todoOptions, async ({ data, fail }) => {
+  const workspace = await getWorkspace();
+  if (!workspace) return fail.root("Open a workspace first.");
+
+  const todo = workspace.todos.find(
+    (item) => item.id === data.id && item.authorId === workspace.userId,
+  );
   if (!todo) return fail.root("Todo unavailable.");
 
-  if (intent === "complete") {
-    todo.status = "done";
-  } else {
-    workspace.todos.splice(workspace.todos.indexOf(todo), 1);
-  }
-  refreshTodo(workspace.id, todo);
-  return ok({ intent });
-}
+  const saved = save(workspace, data, todo);
+  return saved ? ok(saved) : fail.fields({ title: [duplicateTitle] });
+});
 
-const saveSchema = todoSchema.extend({ authorId: z.uuid() });
+type Workspace = NonNullable<Awaited<ReturnType<typeof getWorkspace>>>;
 
-export async function createTodo(previous: unknown, form: FormData) {
-  return saveTodo(null, previous, form);
-}
-
-export async function saveTodo(id: string | null, _previous: unknown, form: FormData) {
-  if (!(form instanceof FormData)) return { ...fail.root("Invalid submission."), draft: undefined };
-
-  // Native submissions need the original text to redisplay a rejected edit.
-  function reject(error: ReturnType<typeof fail.root>) {
-    const title = form.get(todoFields.title);
-    const hours = form.get(todoFields.hours);
-    const label = todoSchema.shape.label.safeParse(form.get(todoFields.label));
-    return {
-      ...error,
-      draft: {
-        title: typeof title === "string" ? title : "",
-        label: label.data,
-        hours: typeof hours === "string" ? hours : "",
-      },
-    };
-  }
-
-  const workspace = await getWorkspace();
-  if (!workspace) return reject(fail.root("Open a workspace first."));
-  const parsed = parseFormData(saveSchema, form, {
-    ...todoOptions,
-    extra: { authorId: workspace.userId },
-  });
-  if (!parsed.success) return reject(fail.fromSchema(parsed.error));
-
-  const { title, label, authorId } = parsed.data;
-  const todo = workspace.todos.find((item) => item.id === id && item.authorId === authorId);
-  if (id !== null && !todo) return reject(fail.root("Todo unavailable."));
+// Create a todo or update the given one. Return nothing if the title is taken.
+function save(
+  workspace: Workspace,
+  data: z.output<typeof todoSchema>,
+  todo?: Workspace["todos"][number],
+) {
+  const authorId = workspace.userId;
+  const { title, label } = data;
   if (
     workspace.todos.some(
       (item) => item.authorId === authorId && item !== todo && item.title === title,
     )
   ) {
-    return reject(fail.fields({ title: ["This title is already in use."] }));
+    return;
   }
 
   const previousLabel = todo?.label;
-  const hours = parsed.data.hours ?? null;
+  const hours = data.hours ?? null;
   const saved = todo ?? {
     id: randomUUID(),
     authorId,
@@ -94,5 +61,5 @@ export async function saveTodo(id: string | null, _previous: unknown, form: Form
   if (todo) Object.assign(todo, { title, label, hours });
   else workspace.todos.push(saved);
   refreshTodo(workspace.id, saved, previousLabel);
-  return ok({ id: saved.id, title, label, hours });
+  return { id: saved.id, title, label, hours };
 }

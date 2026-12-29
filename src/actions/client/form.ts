@@ -10,19 +10,19 @@ import {
   type SyntheticEvent,
 } from "react";
 import type { z } from "zod";
-import {
-  decodeFormData,
-  formFields,
-  type Options as FormDataOptions,
-} from "../../form-data/decode.js";
-import { hasStatus, withCallbacks, type Callbacks, type Result } from "./callbacks.js";
+import type { HiddenValues, NumberKey } from "../../form-data/decode.js";
+import { formFields, parseFormData } from "../../form-data/index.js";
+import type { FormStateAction } from "../form.js";
+import type { ActionResult as Result } from "../index.js";
+import { hasStatus, withCallbacks, type Action, type Callbacks } from "./callbacks.js";
+import { hiddenValue, withoutVisibleControl } from "./hidden.js";
 import { formErrors } from "./errors.js";
 
-type Options<S extends z.ZodObject, R extends Result> = Callbacks<R> &
-  Pick<FormDataOptions<S>, "locale" | "nativeNumbers"> & {
-    permalink?: string;
-    extra?: never;
-  };
+type Options<R extends Result> = Callbacks<R> & {
+  locale?: string;
+  permalink?: string;
+  extra?: never;
+};
 
 type Saved<R extends Result> = R extends { status: "success"; data: infer T }
   ? T | undefined
@@ -37,10 +37,18 @@ function emptyFeedback(issues: z.core.$ZodIssue[] = []) {
   };
 }
 
-export function useActionForm<S extends z.ZodObject, R extends Result>(
+function errorId(id: string, name: string) {
+  return `${id}-error-${encodeURIComponent(name)}`;
+}
+
+export function useActionForm<
+  S extends z.ZodObject,
+  R extends Result,
+  N extends NumberKey<S> = never,
+>(
   schema: S,
-  action: (previous: NoInfer<R> | null, form: FormData) => Promise<R>,
-  options: NoInfer<Options<S, R>> = {},
+  action: FormStateAction<NoInfer<S>, R, NoInfer<N>>,
+  options: NoInfer<Options<R>> & { nativeNumbers?: readonly N[] } = {},
 ) {
   const fields = formFields(schema);
   type Name = `${keyof typeof fields & (string | number)}`;
@@ -69,6 +77,26 @@ export function useActionForm<S extends z.ZodObject, R extends Result>(
   );
   const local = formErrors(fields, feedback.issues);
 
+  // Inspect the committed controls so message placement also works for
+  // native submissions, external inputs and summaries above the form.
+  // Both field maps are new in each render, so this runs after every commit.
+  // Keep it that way, because controls can come and go while the errors stay.
+  const [summary, setSummary] = useState(() => new Set<string>());
+  useLayoutEffect(() => {
+    if (!ref.current || (!local.fields.size && !server.fields.size)) return;
+    const names = withoutVisibleControl(ref.current, [
+      ...local.fields.keys(),
+      ...server.fields.keys(),
+    ]);
+    // A custom widget can use a hidden input and still show its own error.
+    for (const name of names) {
+      if (document.getElementById(errorId(id, name))) names.delete(name);
+    }
+    if (names.size !== summary.size || [...names].some((name) => !summary.has(name))) {
+      setSummary(names);
+    }
+  }, [id, local.fields, server.fields, summary]);
+
   function reset() {
     if (ref.current) HTMLFormElement.prototype.reset.call(ref.current);
   }
@@ -83,13 +111,11 @@ export function useActionForm<S extends z.ZodObject, R extends Result>(
 
   function validate(form: HTMLFormElement, data: FormData) {
     const { locale, nativeNumbers } = options;
-    const { input, issues: decoding } = decodeFormData(schema, data, {
+    const parsed = parseFormData(schema, data, {
       ...(locale !== undefined && { locale }),
       ...(nativeNumbers && { nativeNumbers }),
     });
-    // A decoding error in one field must not hide Zod messages in the others.
-    const parsed = schema.safeParse(input);
-    const issues = parsed.success ? decoding : [...parsed.error.issues, ...decoding];
+    const issues = parsed.success ? [] : parsed.error.issues;
 
     // Browsers submit incomplete numbers as empty strings. A nullable schema
     // can accept that as a deliberate clear. Only fall back to the browser
@@ -131,7 +157,7 @@ export function useActionForm<S extends z.ZodObject, R extends Result>(
     startTransition(() => dispatch(data));
   }
 
-  function fieldErrors(name: Name) {
+  function fieldMessages(name: string) {
     const messages = feedback.touched.has(name) ? local.fields.get(name) : undefined;
     const returned = server.fields.get(name);
     return messages && returned
@@ -165,10 +191,6 @@ export function useActionForm<S extends z.ZodObject, R extends Result>(
     }));
   }
 
-  function errorId(name: Name) {
-    return `${id}-error-${encodeURIComponent(name)}`;
-  }
-
   return {
     props: {
       ref,
@@ -200,18 +222,34 @@ export function useActionForm<S extends z.ZodObject, R extends Result>(
     result,
     saved,
     reset,
-    rootErrors: [...local.root, ...server.root],
-    errorId,
-    fieldErrors,
-    fieldError: (name: Name) => fieldErrors(name)[0],
+    rootErrors: [...local.root, ...server.root, ...Array.from(summary).flatMap(fieldMessages)],
+    errorId: (name: Name) => errorId(id, name),
+    fieldErrors: (name: Name) => fieldMessages(name),
+    fieldError: (name: Name) => fieldMessages(name)[0],
+    hiddenProps<K extends Name>(
+      name: K,
+      value: HiddenValues<S>[NoInfer<K>] & (string | number | boolean | Date | null),
+    ) {
+      const native = options.nativeNumbers?.some((key: string) => key === name);
+      return {
+        type: "hidden" as const,
+        name,
+        value: hiddenValue(name, value, native ? undefined : options.locale),
+      };
+    },
     fieldProps<K extends Name>(name: K, props: { "aria-describedby"?: string } = {}) {
-      const invalid = fieldErrors(name).length > 0;
+      const invalid = fieldMessages(name).length > 0;
       const help = props["aria-describedby"];
       return {
         name,
         "aria-invalid": invalid,
-        "aria-describedby": invalid ? [help, errorId(name)].filter(Boolean).join(" ") : help,
+        "aria-describedby": invalid ? [help, errorId(id, name)].filter(Boolean).join(" ") : help,
       };
     },
   };
 }
+
+/** The return value of useActionForm, for example to pass a form to another component. */
+export type ActionForm<S extends z.ZodObject, A extends Action> = ReturnType<
+  typeof useActionForm<S, Awaited<ReturnType<A>>>
+>;

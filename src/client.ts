@@ -3,5 +3,5 @@
 // cannot call.
 export * from "./index.js";
 export { withCallbacks } from "./actions/client/callbacks.js";
-export { useActionForm } from "./actions/client/form.js";
+export { useActionForm, type ActionForm } from "./actions/client/form.js";
 export { useSearchParamsState } from "./search-params/client/index.js";

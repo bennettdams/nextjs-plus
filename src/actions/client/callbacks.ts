@@ -1,8 +1,7 @@
 "use client";
 
-import type { fail, ok } from "../index.js";
+import type { ActionResult as Result } from "../index.js";
 
-export type Result = ReturnType<typeof ok> | ReturnType<typeof fail.root>;
 type Callback<T> = [T] extends [never] ? never : (value: T) => unknown;
 export type Callbacks<R extends Result> = {
   onSuccess?: Callback<Extract<R, { status: "success" }>["data"]>;
@@ -16,9 +15,16 @@ export function hasStatus<R extends Result, S extends Result["status"]>(
   return result.status === status;
 }
 
+export type Action = (...args: never[]) => Promise<Result>;
+
+// Return the action's own promise type. It carries the schema of a form action.
+export function withCallbacks<F extends Action>(
+  action: F,
+  callbacks?: Callbacks<Awaited<ReturnType<NoInfer<F>>>>,
+): (...args: Parameters<F>) => ReturnType<F>;
 export function withCallbacks<Args extends unknown[], R extends Result>(
   action: (...args: Args) => Promise<R>,
-  callbacks?: NoInfer<Callbacks<R>>,
+  callbacks?: Callbacks<R>,
 ): (...args: Args) => Promise<R> {
   if (!callbacks?.onSuccess && !callbacks?.onError) return action;
 

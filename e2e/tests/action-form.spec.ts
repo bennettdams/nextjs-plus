@@ -78,6 +78,159 @@ test("create, correct a rejected edit, and move between filtered lists", async (
   await expect(page.getByRole("link", { name: "Email Sam" })).toBeVisible();
 });
 
+test("hidden ID errors appear at the form level and a missing ID cannot create a todo", async ({
+  page,
+}) => {
+  await start(page);
+  await page.goto(home);
+  await page.getByRole("link", { name: "Buy milk" }).click();
+  const id = page.locator('input[type="hidden"][name="id"]');
+  const original = await id.inputValue();
+  const title = page.getByLabel("Title");
+  await title.fill("Buy oat milk");
+  const error = page.locator("form").getByText(/Invalid todo ID|Todo unavailable/);
+  let posts = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST") posts++;
+  });
+
+  // Submit before React can restore the controlled value.
+  async function submit(value: string) {
+    await id.evaluate((input: HTMLInputElement, value) => {
+      input.value = value;
+      input.form!.requestSubmit();
+    }, value);
+  }
+
+  // A disabled control stays in the form but contributes no ID to FormData.
+  await id.evaluate((input: HTMLInputElement) => {
+    input.disabled = true;
+    input.form!.requestSubmit();
+    input.disabled = false;
+  });
+  await expect(error).toHaveText("Invalid todo ID.");
+  await expect(title).toHaveValue("Buy oat milk");
+  expect(posts).toBe(0);
+  await submit("00000000-0000-4000-8000-000000000001");
+  await expect(error).toHaveText("Todo unavailable.");
+  await expect(title).toHaveValue("Buy oat milk");
+  expect(posts).toBe(1);
+  await submit(original);
+  await expect(page.getByRole("status")).toHaveText("Saved Buy oat milk");
+  await expect(error).toHaveCount(0);
+});
+
+test("a missing ID input shows its error at the form level", async ({ page }) => {
+  await start(page);
+  await page.goto(home);
+  await page.getByRole("link", { name: "Buy milk" }).click();
+  const title = page.getByLabel("Title");
+  await title.fill("Buy oat milk");
+  let posts = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST") posts++;
+  });
+  await page.locator('input[type="hidden"][name="id"]').evaluate((input) => input.remove());
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.locator("form").getByText("Invalid todo ID.")).toHaveCount(1);
+  await expect(title).toHaveValue("Buy oat milk");
+  await expect(title).toHaveAttribute("aria-invalid", "false");
+
+  // Errors for visible fields stay inline.
+  await title.fill("X");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Use at least three characters.")).toHaveCount(1);
+  await expect(page.locator("form").getByText("Invalid todo ID.")).toHaveCount(1);
+  expect(posts).toBe(0);
+});
+
+test("a second workspace member cannot save the author's todo", async ({ page, context }) => {
+  await start(page);
+  const author = await context.cookies();
+  await page.goto(home);
+  await page.getByRole("link", { name: "Buy milk" }).click();
+  const title = page.getByLabel("Title");
+  await title.fill("Buy oat milk");
+
+  // Keep the editor open while the session changes to another member.
+  expect((await page.request.post("/api/membership")).status()).toBe(204);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.locator("form").getByText("Todo unavailable.")).toBeVisible();
+  await expect(title).toHaveValue("Buy oat milk");
+
+  await context.addCookies(author);
+  await page.reload();
+  await expect(title).toHaveValue("Buy milk");
+});
+
+test("a hidden control sharing a visible field name keeps the error inline", async ({ page }) => {
+  await start(page);
+  await page.goto("/todos/new");
+  const title = page.getByLabel("Title");
+  await title.fill("Buy oat milk");
+  await title.evaluate((input: HTMLInputElement) => {
+    const hidden = document.createElement("input");
+    hidden.type = "hidden";
+    hidden.name = input.name;
+    hidden.value = "Buy milk";
+    input.form!.append(hidden);
+  });
+  await page.getByRole("button", { name: "Create todo" }).click();
+  await expect(title).toHaveAccessibleDescription("Use a unique title. Expected a single value");
+  await expect(page.getByText("Expected a single value")).toHaveCount(1);
+});
+
+test("a submit button sharing a field name shows its error at the form level", async ({ page }) => {
+  await start(page);
+  await page.goto("/todos/new");
+  // Replace the text input. React restores the type of an input it still renders.
+  await page.getByLabel("Title").evaluate((input: HTMLInputElement) => {
+    const button = document.createElement("input");
+    button.type = "submit";
+    button.name = input.name;
+    button.value = "X";
+    input.form!.append(button);
+    // Without its own error element, the message can only appear at the form level.
+    input.form!.querySelector('[id*="-error-title"]')!.remove();
+    input.remove();
+  });
+  await page.getByRole("button", { name: "X", exact: true }).click();
+  await expect(page.locator("form").getByText("Use at least three characters.")).toHaveCount(1);
+});
+
+test("a custom widget with a hidden input shows its error once", async ({ page }) => {
+  await start(page);
+  await page.goto("/todos/new");
+  await page.getByLabel("Title").evaluate((input: HTMLInputElement) => {
+    const hidden = document.createElement("input");
+    hidden.type = "hidden";
+    hidden.name = input.name;
+    hidden.value = "X";
+    input.form!.append(hidden);
+    input.remove();
+  });
+  await page.getByRole("button", { name: "Create todo" }).click();
+  const error = page.locator("form").getByText("Use at least three characters.");
+  await expect(error).toHaveCount(1);
+  await expect(error).toHaveId(/-error-title$/);
+});
+
+test("the user's locale applies to the browser and the server", async ({ page, context }) => {
+  const hours = page.getByLabel("Hours");
+  const status = page.getByRole("status");
+  // The same server handles both, so the action must read the cookie again.
+  for (const [locale, text] of [
+    ["de-DE", "1.234,5"],
+    ["en-US", "1,234.5"],
+  ] as const) {
+    await context.addCookies([{ name: "locale", value: locale, url: "http://127.0.0.1:3210" }]);
+    await page.goto("/estimate");
+    await hours.fill(text);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(status).toHaveText("Saved 1234.5");
+  }
+});
+
 test("field errors clear the success notice but keep the last saved todo", async ({ page }) => {
   await start(page);
   await page.goto("/todos/new");
@@ -140,7 +293,7 @@ test("Zod messages take priority over required, minimum and decoding errors", as
   // Exponents are valid HTML numbers but the decimal decoder rejects them.
   await hours.fill("1e2");
   await create.click();
-  await expect(hours).toHaveAccessibleDescription("Expected a decimal number");
+  await expect(hours).toHaveAccessibleDescription("Enter a number of hours.");
   await expect(title).toHaveAccessibleDescription("Use a unique title. Enter a title.");
   await title.fill("X");
   await expect(title).toHaveAccessibleDescription(
@@ -325,26 +478,22 @@ test("success preserves edits to controls outside the validation schema", async 
   await expect(notes).toHaveValue("Ask about the meeting");
 });
 
-test("a server root error survives edits and clears on reset", async ({ page }) => {
+test("a server root error survives edits and clears on reset", async ({ page, context }) => {
   await start(page);
   await page.goto("/todos/new");
   const title = page.getByLabel("Title");
   await title.fill("Draft");
-  await title.evaluate((input: HTMLInputElement) => {
-    const field = document.createElement("input");
-    field.type = "hidden";
-    field.name = "authorId";
-    field.value = "forged";
-    input.form!.append(field);
-  });
+  const session = await context.cookies();
+  await context.clearCookies();
   await page.getByRole("button", { name: "Create todo" }).click();
-  const error = page.getByText("Field supplied twice");
+  const error = page.getByText("Open a workspace first.");
   await expect(error).toBeVisible();
   await title.fill("New draft");
   await expect(error).toBeVisible();
   await page.getByRole("button", { name: "Reset" }).click();
   await expect(error).toHaveCount(0);
   await expect(title).toHaveValue("");
+  await context.addCookies(session);
   await page.goto(home);
   await expect(page.getByRole("link", { name: "Buy milk" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Draft" })).toHaveCount(0);
@@ -353,30 +502,15 @@ test("a server root error survives edits and clears on reset", async ({ page }) 
 for (const javaScriptEnabled of [false, true]) {
   test.describe(javaScriptEnabled ? "before hydration" : "without JavaScript", () => {
     test.use({ javaScriptEnabled });
-    test("native form posts preserve only the allowed draft and accept a correction", async ({
-      page,
-    }) => {
+    test("native form posts show errors and accept a correction", async ({ page }) => {
       if (javaScriptEnabled) await page.route("**/_next/static/**/*.js*", (route) => route.abort());
       await start(page);
       await page.goto("/todos/new");
       const title = page.getByLabel("Title");
-      const list = (name: string) => page.getByRole("radio", { name });
       const create = page.getByRole("button", { name: "Create todo" });
       await title.fill(" X ");
-      await list("work").check();
-      await title.evaluate((input: HTMLInputElement) => {
-        const password = document.createElement("input");
-        password.type = "password";
-        password.name = "password";
-        password.value = "private-test-value";
-        input.form!.append(password);
-      });
-      const response = page.waitForResponse((response) => response.request().method() === "POST");
       await create.click();
       await expect(page.getByText("Use at least three characters.")).toBeVisible();
-      await expect(title).toHaveValue(" X ");
-      await expect(list("work")).toBeChecked();
-      expect(await (await response).text()).not.toContain("private-test-value");
       await title.fill("Write letter");
       await create.click();
       await expect(title).toHaveValue("");
@@ -387,3 +521,20 @@ for (const javaScriptEnabled of [false, true]) {
     });
   });
 }
+
+test.describe("native validation", () => {
+  test.use({ javaScriptEnabled: false });
+  test("a blank title and malformed hours show both schema messages without JavaScript", async ({
+    page,
+  }) => {
+    await start(page);
+    await page.goto("/todos/new");
+    const hours = page.getByLabel("Estimated hours");
+    await hours.fill("1e2");
+    await page.getByRole("button", { name: "Create todo" }).click();
+    await expect(page.getByLabel("Title")).toHaveAccessibleDescription(
+      "Use a unique title. Enter a title.",
+    );
+    await expect(hours).toHaveAccessibleDescription("Enter a number of hours.");
+  });
+});

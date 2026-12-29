@@ -21,11 +21,7 @@ export default function Page() {
         <form {...form.props}>
           <label>
             Workspace name
-            <input
-              {...form.fieldProps("name")}
-              defaultValue={form.result?.name ?? ""}
-              readOnly={form.isPending}
-            />
+            <input {...form.fieldProps("name")} readOnly={form.isPending} />
           </label>
           <button disabled={form.isPending}>Create workspace</button>
           {errors.length > 0 && (

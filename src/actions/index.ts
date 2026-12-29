@@ -6,10 +6,12 @@ type Issue = {
   readonly message: string;
 };
 
-type Failure = {
+export type ActionFailure = {
   readonly status: "error";
   readonly issues: readonly [Issue, ...Issue[]];
 };
+
+export type ActionResult<T = unknown> = ReturnType<typeof ok<T>> | ActionFailure;
 
 export function ok<T>(data: T) {
   return { status: "success" as const, data };
@@ -26,19 +28,19 @@ function issue(path: PropertyKey[], message: unknown): Issue {
   return { path: valid ? [...path] : [], message };
 }
 
-function failure([first, ...rest]: Issue[]): Failure {
+function failure([first, ...rest]: Issue[]): ActionFailure {
   if (!first) throw new TypeError("Expected at least one action error");
   return { status: "error", issues: [first, ...rest] };
 }
 
-function root(message: string): Failure {
+function root(message: string): ActionFailure {
   return failure([issue([], message)]);
 }
 
 function fields(
   errors: Record<string, readonly string[]>,
   rootErrors: readonly string[] = [],
-): Failure {
+): ActionFailure {
   const issues: Issue[] = [];
   function append(path: string[], messages: readonly string[]) {
     if (!Array.isArray(messages)) throw new TypeError("Expected an array of action errors");
@@ -49,7 +51,7 @@ function fields(
   return failure(issues);
 }
 
-function fromSchema(error: z.ZodError): Failure {
+function fromSchema(error: z.ZodError): ActionFailure {
   return failure(error.issues.map(({ path, message }) => issue(path, message)));
 }
 

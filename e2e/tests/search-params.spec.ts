@@ -112,7 +112,7 @@ test("an exponent falls back in a URL but fails in a page edit", async ({ page }
   await page.goto("/todos?page=3&labels=work&labels=home");
   await input.fill("1e2");
   await input.press("Enter");
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Expected a decimal number");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Enter a page number.");
   await expect(page).toHaveURL("/todos?page=3&labels=work&labels=home");
   await expect(input).toHaveValue("1e2");
   await input.fill("");

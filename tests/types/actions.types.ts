@@ -1,6 +1,6 @@
 import { expectTypeOf } from "vitest";
 import { z } from "zod";
-import { fail, ok, parseFormData } from "nextjs-plus/server";
+import { fail, ok, parseFormData, type ActionFailure, type ActionResult } from "nextjs-plus/server";
 
 const schema = z.object({ id: z.string().brand<"TodoId">() });
 
@@ -12,6 +12,8 @@ export function complete(form: FormData) {
 }
 
 declare const result: ReturnType<typeof complete>;
+expectTypeOf(result).toEqualTypeOf<ActionResult<z.output<typeof schema>>>();
+expectTypeOf(fail.root("Unavailable")).toEqualTypeOf<ActionFailure>();
 expectTypeOf(result.status).toEqualTypeOf<"success" | "error">();
 if (result.status === "success") {
   expectTypeOf(result.data).toEqualTypeOf<z.output<typeof schema>>();

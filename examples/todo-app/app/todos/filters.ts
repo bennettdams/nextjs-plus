@@ -2,7 +2,7 @@ import { defineSearchParams, param, type InferSearchParams } from "nextjs-plus";
 import { z } from "zod";
 
 export const labels = ["home", "work"] as const;
-const page = z.coerce.number().int().positive();
+const page = z.coerce.number("Enter a page number.").int().positive();
 const label = z.enum(labels);
 export const pageSchema = z.object({ page: page.nullable() });
 export const labelsSchema = z.object({ labels: z.array(label).default([]) });

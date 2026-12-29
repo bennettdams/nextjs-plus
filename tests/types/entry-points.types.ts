@@ -24,5 +24,7 @@ void shared.ok;
 void shared.useActionForm;
 // @ts-expect-error Server helpers must not leak into the client entry.
 void client.updateTags;
+// @ts-expect-error Only server code can define a form action.
+void client.defineFormAction;
 // @ts-expect-error Client helpers must not leak into the server entry.
 void server.withCallbacks;

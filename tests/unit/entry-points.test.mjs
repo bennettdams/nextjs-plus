@@ -33,6 +33,7 @@ test("the client and server entries export exactly the documented helpers", () =
       "cacheTags",
       "defineCacheTags",
       "fail",
+      "defineFormAction",
       "gated",
       "ok",
       "revalidateTags",

@@ -1,21 +1,45 @@
 "use client";
 
 import Link from "next/link";
-import { useActionForm } from "nextjs-plus/client";
+import { useActionForm, type ActionForm } from "nextjs-plus/client";
+import type { ReactNode } from "react";
+import type { z } from "zod";
 import { routes } from "../routes";
 import { createTodo, saveTodo } from "./actions";
 import { labels } from "./filters";
-import { todoOptions, todoSchema } from "./todo-schema";
+import { editSchema, todoOptions, todoSchema } from "./todo-schema";
 
-type Todo = { id: string; title: string; label: (typeof labels)[number]; hours: number | null };
+type Todo = z.input<typeof editSchema>;
 
 export function TodoForm({ todo }: { todo?: Todo }) {
-  const form = useActionForm(todoSchema, todo ? saveTodo.bind(null, todo.id) : createTodo, {
+  return todo ? <EditTodo todo={todo} /> : <NewTodo />;
+}
+
+function NewTodo() {
+  const form = useActionForm(todoSchema, createTodo, {
     ...todoOptions,
-    ...(!todo && { permalink: routes.newTodo.href() }),
+    permalink: routes.newTodo.href(),
   });
+  return <Editor form={form} />;
+}
+
+function EditTodo({ todo }: { todo: Todo }) {
+  const form = useActionForm(editSchema, saveTodo, todoOptions);
+  return (
+    <Editor form={form} todo={todo}>
+      <input {...form.hiddenProps("id", todo.id)} />
+    </Editor>
+  );
+}
+
+type EditorProps = {
+  form: ActionForm<typeof todoSchema, typeof createTodo>;
+  todo?: Todo;
+  children?: ReactNode;
+};
+
+function Editor({ form, todo, children }: EditorProps) {
   const defaults = todo ? (form.saved ?? todo) : undefined;
-  const draft = form.result?.status === "error" ? form.result.draft : undefined;
 
   function messages(name: keyof typeof form.fields) {
     // Reserve a line so a blur error cannot move the button during a click.
@@ -28,12 +52,13 @@ export function TodoForm({ todo }: { todo?: Todo }) {
 
   return (
     <form {...form.props}>
+      {children}
       <label>
         Title
         <input
           {...form.fieldProps("title", { "aria-describedby": "title-help" })}
           required
-          defaultValue={draft?.title ?? defaults?.title ?? ""}
+          defaultValue={defaults?.title ?? ""}
         />
       </label>
       <p id="title-help">Use a unique title.</p>
@@ -45,7 +70,7 @@ export function TodoForm({ todo }: { todo?: Todo }) {
           type="number"
           min="0"
           step="any"
-          defaultValue={draft?.hours ?? defaults?.hours ?? ""}
+          defaultValue={defaults?.hours ?? ""}
         />
       </label>
       {messages("hours")}
@@ -57,7 +82,7 @@ export function TodoForm({ todo }: { todo?: Todo }) {
               type="radio"
               {...form.fieldProps("label")}
               value={label}
-              defaultChecked={(draft?.label ?? defaults?.label ?? "home") === label}
+              defaultChecked={(defaults?.label ?? "home") === label}
             />
             {label}
           </label>

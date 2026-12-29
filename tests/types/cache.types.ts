@@ -1,4 +1,5 @@
 import {
+  type CacheTag,
   cacheTags,
   defineCacheTags,
   gated,
@@ -18,6 +19,11 @@ export const tags = defineCacheTags({
   list: tag((id: number, label: "home" | "work") => [id, label] as const),
 });
 
+export function listTags(id: WorkspaceId): CacheTag[] {
+  return [tags.examples, tags.todos(id)];
+}
+// @ts-expect-error Only tag definitions produce CacheTag values.
+export const raw: CacheTag = "examples";
 export const example = tags.examples;
 export const todo = tags.todo(workspaceId, "1");
 cacheTags(example, tags.todos(workspaceId), todoId && tags.todo(workspaceId, todoId));

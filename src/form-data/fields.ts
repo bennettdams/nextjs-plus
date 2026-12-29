@@ -1,13 +1,22 @@
 import { z } from "zod";
 
 type Kind = "string" | "number" | "boolean" | "date" | "file";
-export type Field = { kind: Kind; nullable: boolean; multiple: boolean; rejectBlank?: boolean };
+export type Field = {
+  schema: z.core.$ZodType;
+  kind: Kind;
+  nullable: boolean;
+  multiple: boolean;
+  /** The array's item schema, including its wrappers. */
+  item: z.core.$ZodType | undefined;
+  rejectBlank?: boolean;
+};
 
 // Inspect the input side only. Calling parse to probe a wrapper would also
 // run user defaults, refinements and transforms before validating the form.
 export function describeField(schema: z.core.$ZodType, name: string): Field {
   let nullable = false;
   let multiple = false;
+  let item: z.core.$ZodType | undefined;
   let requiredItem = false;
   for (;;) {
     const def = (schema as z.core.$ZodTypes)._zod.def;
@@ -30,17 +39,24 @@ export function describeField(schema: z.core.$ZodType, name: string): Field {
         if (multiple) throw new TypeError(`Nested array at form field "${name}"`);
         multiple = true;
         nullable = false;
-        schema = def.element;
+        schema = item = def.element;
         requiredItem = schema._zod.optin === undefined;
         continue;
       case "boolean":
         // An array slot reaches z.coerce.boolean() as undefined, which becomes false.
-        return { kind: def.type, nullable, multiple, rejectBlank: requiredItem && !!def.coerce };
+        return {
+          schema,
+          kind: def.type,
+          nullable,
+          multiple,
+          item,
+          rejectBlank: requiredItem && !!def.coerce,
+        };
       case "string":
       case "number":
       case "date":
       case "file":
-        return { kind: def.type, nullable, multiple };
+        return { schema, kind: def.type, nullable, multiple, item };
       case "literal":
       case "enum": {
         // TypeScript numeric enums also contain reverse mappings such as 0: "Low".
@@ -51,7 +67,7 @@ export function describeField(schema: z.core.$ZodType, name: string): Field {
           (kind === "string" || kind === "number" || kind === "boolean") &&
           choices.every((value) => typeof value === kind)
         ) {
-          return { kind, nullable, multiple };
+          return { schema, kind, nullable, multiple, item };
         }
       }
     }

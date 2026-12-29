@@ -237,7 +237,7 @@ test("trusted inputs are validated and collisions fail even for empty or repeate
     ["author"],
     ["title"],
   ]);
-  assert.deepEqual(paths(schema, { author: ["42", "7"] }, options), [["author"]]);
+  assert.deepEqual(paths(schema, { author: ["42", "7"] }, options), [["author"], ["title"]]);
   assert.throws(() => read(schema, {}, { extra: { role: "admin" } }), /role/);
 });
 
@@ -278,7 +278,7 @@ test("pipes decode their input once and leave the submitted display text untouch
   assert.equal(data.get("cost"), "2,70");
 });
 
-test("wrappers preserve item nullability and run prefault transforms only after decoding", () => {
+test("wrappers preserve item nullability and run prefault transforms once per submission", () => {
   let calls = 0;
   const schema = z.object({
     units: z
@@ -294,13 +294,13 @@ test("wrappers preserve item nullability and run prefault transforms only after 
   });
   const values = { page: "2", dates: ["", "2026-03-01T10:00Z"] };
   assert.deepEqual(paths(schema, { ...values, page: "1e2" }), [["page"]]);
-  assert.equal(calls, 0);
+  assert.equal(calls, 1);
   assert.deepEqual(read(schema, values), {
     units: 6,
     page: 2,
     dates: [null, new Date("2026-03-01T10:00Z")],
   });
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
   assert.deepEqual(paths(schema, { ...values, page: "", ids: "" }), [["page"], ["ids", 0]]);
 });
 
@@ -328,4 +328,123 @@ test("generated Drizzle insert fields use the same decoder", () => {
     due: null,
   });
   assert.deepEqual(paths(schema, { title: "Milk", priority: "1e2" }), [["priority"]]);
+});
+
+test("decoding and schema errors appear together with one message per malformed value", () => {
+  const schema = z.object({
+    title: z.string().trim().min(1, "Enter a title."),
+    hours: z.number("Enter a number of hours."),
+    reminder: z.date("Enter a timestamp.").nullable().optional(),
+    done: z.coerce.boolean("Choose yes or no.").default(false),
+    estimates: z.array(z.number().positive("Use positive hours.")),
+  });
+  const result = parseFormData(
+    schema,
+    form({
+      title: " ",
+      hours: "abc",
+      reminder: "today",
+      done: "off",
+      estimates: ["0", "1e2"],
+    }),
+  );
+  assert.deepEqual(
+    result.error.issues.map(({ path, message }) => [path, message]),
+    [
+      [["title"], "Enter a title."],
+      [["hours"], "Enter a number of hours."],
+      [["reminder"], "Enter a timestamp."],
+      [["done"], "Choose yes or no."],
+      [["estimates", 0], "Use positive hours."],
+      [["estimates", 1], "Expected a decimal number"],
+    ],
+  );
+});
+
+test("errors follow the field order of the schema", () => {
+  const schema = z.object({ hours: z.number(), title: z.string().min(3), done: z.boolean() });
+  assert.deepEqual(paths(schema, { hours: "abc", title: "x", done: "off" }), [
+    ["hours"],
+    ["title"],
+    ["done"],
+  ]);
+});
+
+test("wrapped scalars resolve schema messages against the raw invalid input", () => {
+  const schema = z.object({
+    hours: z
+      .number({ error: ({ input }) => (input === "abc" ? { message: "Use digits." } : undefined) })
+      .transform(String)
+      .nullable()
+      .optional(),
+    flags: z.array(z.boolean("Invalid flag.").optional()),
+  });
+  const result = parseFormData(schema, form({ hours: "abc", flags: ["on", "no"] }));
+  assert.deepEqual(result.error.issues, [
+    { code: "custom", path: ["hours"], message: "Use digits." },
+    { code: "custom", path: ["flags", 1], message: "Invalid flag." },
+  ]);
+  assert.equal(
+    parseFormData(schema, form({ hours: "1e2", flags: "on" })).error.issues[0].message,
+    "Expected a decimal number",
+  );
+});
+
+test("object rules wait until every value is decoded", () => {
+  const range = z
+    .object({
+      title: z.string().trim().min(1, "Enter a title."),
+      low: z.number().default(10),
+      high: z.number(),
+      code: z.coerce.string(),
+    })
+    .refine(({ low, high }) => low <= high, { path: ["high"], message: "Raise the upper bound" });
+  const messages = (values) =>
+    parseFormData(range, form(values)).error.issues.map(({ path, message }) => [path[0], message]);
+  const values = { title: "Range", low: "5", high: "8", code: "A" };
+  // The default of 10 must not replace the malformed lower bound.
+  assert.deepEqual(messages({ ...values, title: " ", low: "oops" }), [
+    ["title", "Enter a title."],
+    ["low", "Expected a decimal number"],
+  ]);
+  assert.deepEqual(messages({ ...values, low: "9" }), [["high", "Raise the upper bound"]]);
+  assert.equal(parseFormData(range, form(values)).success, true);
+  // A missing field stays an error, even if coercion could fill it in.
+  assert.deepEqual(paths(range, { title: "Range", low: "oops", high: "8" }), [["low"], ["code"]]);
+});
+
+test("array rules wait for malformed items while valid siblings are checked", () => {
+  let checks = 0;
+  const schema = z.object({
+    hours: z.array(z.number().positive("Use positive hours.").optional()).refine(() => {
+      checks++;
+      return false;
+    }, "Too many hours."),
+  });
+  const read = (hours) =>
+    parseFormData(schema, form({ hours })).error.issues.map(({ path, message }) => [path, message]);
+  assert.deepEqual(read(["0", "oops", "", "-1"]), [
+    [["hours", 0], "Use positive hours."],
+    [["hours", 3], "Use positive hours."],
+    [["hours", 1], "Expected a decimal number"],
+  ]);
+  assert.equal(checks, 0);
+  assert.deepEqual(read(["1", "2"]), [[["hours"], "Too many hours."]]);
+});
+
+test("error callbacks receive each malformed value once", () => {
+  const inputs = [];
+  const hours = z.number({
+    error: ({ input }) => {
+      inputs.push(input);
+      return "Enter hours.";
+    },
+  });
+  const schema = z.object({ hours, estimates: z.array(hours) });
+  const data = form({ hours: "oops", estimates: ["1", "bad"] });
+  assert.deepEqual(
+    parseFormData(schema, data).error.issues.map(({ path }) => path),
+    [["hours"], ["estimates", 1]],
+  );
+  assert.deepEqual(inputs, ["oops", "bad"]);
 });
