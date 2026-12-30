@@ -1,5 +1,118 @@
 # nextjs-plus
 
+## 1.4.0
+
+### Minor Changes
+
+- 42e7c2f: Forms need less code for access checks, custom controls, and optional text fields. Some imports and one name changed, so read **Update your code** before upgrading.
+
+  **Update your code**
+
+  - Import `ok`, `fail`, `param`, `route`, `defineSearchParams`, `formFields`, `parseFormData`, and their types from `nextjs-plus`. `nextjs-plus/server` and `nextjs-plus/client` no longer export them.
+
+    ```ts
+    // Before
+    import { defineFormAction, fail, ok } from "nextjs-plus/server";
+
+    // After
+    import { fail, ok } from "nextjs-plus";
+    import { defineFormAction } from "nextjs-plus/server";
+    ```
+
+  - `gated` is now called `guarded`. It works the same way: the guard runs before every query, including cache hits.
+
+    ```ts
+    // Before
+    import { gated } from "nextjs-plus/server";
+    const todo = gated(requireAccess, readTodo);
+
+    // After
+    import { guarded } from "nextjs-plus/server";
+    const todo = guarded(requireAccess, readTodo);
+    ```
+
+  - An empty text input now becomes `null` if the schema allows `null`. Numbers, dates, and booleans already worked this way. As a result, an optional URL field can be left blank.
+
+    ```ts
+    const schema = z.object({
+      note: z.string().nullable(),
+      website: z.url().nullable(),
+    });
+
+    // The user leaves both fields empty.
+    // Before: note is "", and website fails because "" isn't a URL.
+    // After:  note is null, and website is null.
+    ```
+
+    If your code checks a nullable text field for `""`, check for `null` instead. Nothing changes for other fields. Text fields that don't allow `null` still get `""`, and fields missing from the form still follow the schema's `optional()` or `default()`.
+
+  **New**
+
+  - Check access before the server reads a form. Pass a `guard` to `defineFormAction`. It runs on every submission, before validation. To stop the submission, throw, redirect, or return a failure. Any other return value reaches your handler as `guard`.
+
+    ```ts
+    async function requireWorkspace() {
+      return (await getWorkspace()) ?? fail.root("Open a workspace first.");
+    }
+
+    export const renameTodo = defineFormAction(
+      renameSchema,
+      { guard: requireWorkspace },
+      async ({ data, guard, fail }) => {
+        // guard is the workspace that requireWorkspace returned
+        const saved = await saveTitle(guard, data);
+        if (!saved) return fail.root("Todo unavailable.");
+        return ok({ title: saved.title });
+      },
+    );
+    ```
+
+  - After a failed submit, `useActionForm` moves the focus to the first field the user can fix, so keyboard and screen reader users land on the problem. If no field with an error can take focus, for example because it's a hidden input, the page scrolls to the first error message instead.
+
+  - Validate custom controls, such as a slider that submits its value through a hidden input. The browser fires no event when React updates that input, so call `form.validateField(name)` in the same handler that updates your state.
+
+  - Pass `onReset` to `useActionForm` to reset controls that keep their value in React state. It runs when the user resets the form, and after a successful save. If the user changed the form while it was saving, the hook skips the reset and keeps the newer value.
+
+    ```tsx
+    const [rating, setRating] = useState<number | null>(null);
+    const form = useActionForm(ratingSchema, saveRating, {
+      // Clear the slider when the form resets
+      onReset: () => setRating(null),
+    });
+
+    function change(value: number) {
+      setRating(value);
+      // Show or clear the error for the new value
+      form.validateField("rating");
+    }
+    ```
+
+  - `form.hiddenProps` accepts `null` for a nullable field, for example `form.hiddenProps("note", null)`.
+
+  - Use `ok`, `fail`, `ActionResult`, and `ActionFailure` in client code. A client function can now return the same results as a Server Action, for example to use it with `withCallbacks`.
+
+    ```ts
+    import { ok, type ActionResult } from "nextjs-plus";
+
+    function skip(): Promise<ActionResult<string>> {
+      return Promise.resolve(ok("Skipped"));
+    }
+    ```
+
+### Patch Changes
+
+- 42e7c2f: Numbers no longer change their value when the user switches locales in another tab.
+
+  For example, a form opens in `en-US`, where `1.234` means one point two three four. The user then switches to `de-DE` in another tab. Before this fix, the server read the same text as `1234`.
+
+  If you pass `locale` to `useActionForm`, the form now sends that locale with each submission. If it doesn't match the server's locale and the form contains a localized number, `defineFormAction` stops before your handler runs and returns the error "Your number format changed. Check your numbers before saving again." in `form.rootErrors`. The user keeps the entered values and can check them before saving again. Fields in `nativeNumbers` aren't affected, because the browser submits them in the same format in every locale.
+
+- 42e7c2f: `useSearchParamsState().values` now returns the same object on every render as long as the definition and the URL query don't change. You can use it in `useEffect` and `useMemo` dependencies without running them on every render.
+
+  `useActionForm` now resets the form after a successful save even if a custom widget dispatches its own `input` event and stops it from bubbling. Before, such a widget could make the hook treat the form as edited and skip the reset.
+
+  TypeScript now reports an error when a schema passed to `defineFormAction`, `useActionForm`, or `parseFormData` contains a field the form can't submit, such as a nested object or a union. Before, you only found out at runtime. To validate such a value with `parseFormData`, pass it through `extra`, and Zod checks it directly.
+
 ## 1.3.0
 
 ### Minor Changes
