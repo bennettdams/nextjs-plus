@@ -1,8 +1,19 @@
 import { z } from "zod";
-import { decodeFormData, type Options } from "./decode.js";
+import { decodeFormData, type FormSchema, type Options, type UnsupportedKeys } from "./decode.js";
 
 export { formFields } from "./decode.js";
 
+// Only fields supplied through extra can bypass the form decoder.
+export function parseFormData<S extends z.ZodObject>(
+  schema: S,
+  form: FormData,
+  options: Options<NoInfer<S>> & { extra: Record<UnsupportedKeys<NoInfer<S>>, unknown> },
+): z.ZodSafeParseResult<z.output<S>>;
+export function parseFormData<S extends z.ZodObject>(
+  schema: FormSchema<S>,
+  form: FormData,
+  options?: Options<NoInfer<S>>,
+): z.ZodSafeParseResult<z.output<S>>;
 export function parseFormData<S extends z.ZodObject>(
   schema: S,
   form: FormData,

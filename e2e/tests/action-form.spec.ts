@@ -231,6 +231,32 @@ test("the user's locale applies to the browser and the server", async ({ page, c
   }
 });
 
+test("a locale change cannot reinterpret a draft number on submit", async ({ page, context }) => {
+  const setLocale = (value: string) =>
+    context.addCookies([{ name: "locale", value, url: "http://127.0.0.1:3210" }]);
+  const hours = page.getByLabel("Hours");
+  const save = page.getByRole("button", { name: "Save" });
+  const status = page.getByRole("status");
+  const error = page.locator("form").getByRole("alert");
+
+  await setLocale("en-US");
+  await page.goto("/estimate");
+  await hours.fill("1.234");
+  await setLocale("de-DE");
+  await save.click();
+  await expect(error).toContainText("number format changed");
+  await expect(status).toBeEmpty();
+  await expect(hours).toHaveValue("1.234");
+
+  await page.getByRole("button", { name: "Update number format" }).click();
+  await expect(page.getByText("Example: 1,5")).toBeVisible();
+  await expect(hours).toHaveValue("1.234");
+  await hours.fill("1,234");
+  await save.click();
+  await expect(status).toHaveText("Saved 1.234");
+  await expect(error).toBeEmpty();
+});
+
 test("field errors clear the success notice but keep the last saved todo", async ({ page }) => {
   await start(page);
   await page.goto("/todos/new");
@@ -273,6 +299,84 @@ test("field errors clear the success notice but keep the last saved todo", async
   await create.click();
   await page.getByRole("link", { name: "Edit last todo: Second todo" }).click();
   await expect(page.getByRole("heading")).toHaveText("Second todo");
+});
+
+test("a failed submit focuses the first field the user can fix", async ({ page }) => {
+  await start(page);
+  await page.goto("/todos/new");
+  const title = page.getByLabel("Title");
+  const hours = page.getByLabel("Estimated hours");
+  const create = page.getByRole("button", { name: "Create todo" });
+  await hours.fill("-1");
+  await create.click();
+  await expect(title).toBeFocused();
+  await title.fill("Buy milk");
+  await create.click();
+  await expect(hours).toBeFocused();
+  await hours.fill("");
+
+  // Only the server knows that the title is taken.
+  await create.click();
+  await expect(page.getByText(duplicate)).toBeVisible();
+  await expect(title).toBeFocused();
+
+  // A read-only control can't be fixed here, so skip it.
+  await title.fill("X");
+  await hours.fill("-1");
+  await title.evaluate((input: HTMLInputElement) => (input.readOnly = true));
+  await create.click();
+  await expect(hours).toBeFocused();
+});
+
+test("a server error does not take focus from a control the user moved to", async ({ page }) => {
+  await start(page);
+  await page.goto("/todos/new");
+  const hours = page.getByLabel("Estimated hours");
+  await page.getByLabel("Title").fill("Buy milk");
+  const release = await holdSave(page);
+  try {
+    await page.getByRole("button", { name: "Create todo" }).click();
+    await expect(page.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    await hours.focus();
+  } finally {
+    release();
+  }
+  await expect(page.getByText(duplicate)).toBeVisible();
+  await expect(hours).toBeFocused();
+});
+
+test("a failed submit focuses the selected radio button", async ({ page }) => {
+  await start(page);
+  await page.goto("/todos/new");
+  await page.getByLabel("Title").fill("Buy oat milk");
+  const work = page.getByRole("radio", { name: "work" });
+  await work.check();
+  // Submit before React can restore the value.
+  await work.evaluate((input: HTMLInputElement) => {
+    input.value = "other";
+    input.form!.requestSubmit();
+  });
+  await expect(page.getByText("Choose a list.")).toBeVisible();
+  await expect(work).toBeFocused();
+});
+
+test("a failed submit scrolls to the message if no control can take focus", async ({ page }) => {
+  await start(page);
+  await page.goto("/todos/new");
+  await page.getByLabel("Title").evaluate((input: HTMLInputElement) => {
+    const hidden = document.createElement("input");
+    hidden.type = "hidden";
+    hidden.name = input.name;
+    hidden.value = "X";
+    input.form!.append(hidden);
+    input.form!.querySelector("fieldset")!.style.marginTop = "300vh";
+    input.remove();
+  });
+  const create = page.getByRole("button", { name: "Create todo" });
+  // Safari doesn't focus a button on click, so use the keyboard.
+  await create.press("Enter");
+  await expect(page.getByText("Use at least three characters.")).toBeInViewport();
+  await expect(create).toBeFocused();
 });
 
 test("Zod messages take priority over required, minimum and decoding errors", async ({ page }) => {
@@ -455,6 +559,38 @@ test("a second list selection survives an earlier move and resets to the saved l
   await expect(list("work")).toBeChecked();
 });
 
+for (const internal of [true, false]) {
+  test(
+    internal
+      ? "a widget's internal input event does not prevent a successful reset"
+      : "a widget can forward a user edit to prevent a reset",
+    async ({ page }) => {
+      await start(page);
+      await page.goto("/todos/new");
+      const title = page.getByLabel("Title");
+      await title.fill("Call Sam");
+      const release = await holdSave(page);
+      try {
+        await page.getByRole("button", { name: "Create todo" }).click();
+        await expect(page.getByRole("button", { name: "Saving…" })).toBeDisabled();
+        await title.evaluate((input: HTMLInputElement, internal) => {
+          // Sliders stop programmatic updates and bubble user edits.
+          const slider = document.createElement("input");
+          slider.hidden = true;
+          if (internal) slider.addEventListener("input", (event) => event.stopPropagation());
+          input.form!.append(slider);
+          slider.value = internal ? "0" : "7";
+          slider.dispatchEvent(new Event("input", { bubbles: true }));
+        }, internal);
+      } finally {
+        release();
+      }
+      await expect(page.getByRole("status")).toHaveText("Saved Call Sam");
+      await expect(title).toHaveValue(internal ? "" : "Call Sam");
+    },
+  );
+}
+
 test("success preserves edits to controls outside the validation schema", async ({ page }) => {
   await start(page);
   await page.goto("/todos/new");
@@ -463,6 +599,7 @@ test("success preserves edits to controls outside the validation schema", async 
   await title.evaluate((input: HTMLInputElement) => {
     const notes = document.createElement("textarea");
     notes.name = "notes";
+    notes.addEventListener("input", (event) => event.stopPropagation());
     input.form!.append(notes);
   });
   const release = await holdSave(page);

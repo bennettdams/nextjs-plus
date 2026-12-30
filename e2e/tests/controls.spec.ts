@@ -22,6 +22,28 @@ async function typeSearch(page: Page, query = "") {
   return requests;
 }
 
+test("values keep their identity until the effective query changes", async ({ page }) => {
+  await typeSearch(page);
+  const remember = page.getByRole("button", { name: "Remember filters" });
+  await remember.click();
+  await expect(remember).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("Tags").fill("home");
+  await expect(remember).toHaveAttribute("aria-pressed", "false");
+  await remember.click();
+  await page.clock.fastForward(300);
+  await page.clock.resume();
+  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
+  await expect(page).toHaveURL("/controls?q=milk&tag=home");
+  await expect(remember).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Hide tags" }).click();
+  await expect(remember).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Push wide view" }).click();
+  await expect(remember).toHaveAttribute("aria-pressed", "false");
+  await remember.click();
+  await page.goBack();
+  await expect(remember).toHaveAttribute("aria-pressed", "false");
+});
+
 test("a shallow edit keeps the search deadline and survives the server update", async ({
   page,
 }) => {

@@ -1,6 +1,6 @@
 "use server";
 
-import { fail, ok, parseFormData, type ActionFailure, type ActionResult } from "nextjs-plus/server";
+import { fail, ok, parseFormData, type ActionFailure, type ActionResult } from "nextjs-plus";
 import { z } from "zod";
 import { getWorkspace } from "../workspace/store";
 import { refreshTodo } from "./refresh";

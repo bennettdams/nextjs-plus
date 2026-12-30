@@ -1,6 +1,6 @@
 import { expectTypeOf } from "vitest";
 import { useActionState } from "react";
-import { fail, ok } from "nextjs-plus/server";
+import { fail, ok } from "nextjs-plus";
 import { withCallbacks } from "nextjs-plus/client";
 
 const saved = ok({ intent: "complete" as const, id: 1 });

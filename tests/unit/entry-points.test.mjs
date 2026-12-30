@@ -6,39 +6,28 @@ import * as server from "nextjs-plus/server";
 
 vi.mock("server-only", () => ({}));
 
-test("the client and server re-export the same shared helpers", () => {
-  for (const [name, helper] of Object.entries(shared)) {
-    assert.equal(client[name], helper, name);
-    assert.equal(server[name], helper, name);
-  }
+test("each entry exports exactly the documented helpers", () => {
   assert.deepEqual(Object.keys(shared).sort(), [
     "defineSearchParams",
+    "fail",
     "formFields",
+    "ok",
     "param",
     "parseFormData",
     "route",
   ]);
-});
-
-test("the client and server entries export exactly the documented helpers", () => {
-  const names = Object.keys(shared);
-  assert.deepEqual(
-    Object.keys(client).sort(),
-    [...names, "useActionForm", "useSearchParamsState", "withCallbacks"].sort(),
-  );
-  assert.deepEqual(
-    Object.keys(server).sort(),
-    [
-      ...names,
-      "cacheTags",
-      "defineCacheTags",
-      "fail",
-      "defineFormAction",
-      "gated",
-      "ok",
-      "revalidateTags",
-      "tag",
-      "updateTags",
-    ].sort(),
-  );
+  assert.deepEqual(Object.keys(client).sort(), [
+    "useActionForm",
+    "useSearchParamsState",
+    "withCallbacks",
+  ]);
+  assert.deepEqual(Object.keys(server).sort(), [
+    "cacheTags",
+    "defineCacheTags",
+    "defineFormAction",
+    "guarded",
+    "revalidateTags",
+    "tag",
+    "updateTags",
+  ]);
 });

@@ -1,13 +1,8 @@
 import { expectTypeOf } from "vitest";
 import { z } from "zod";
 import { useActionForm, withCallbacks, type ActionForm } from "nextjs-plus/client";
-import {
-  defineFormAction,
-  formFields,
-  ok,
-  type ActionFailure,
-  type ActionResult,
-} from "nextjs-plus/server";
+import { fail, formFields, ok, type ActionFailure, type ActionResult } from "nextjs-plus";
+import { defineFormAction } from "nextjs-plus/server";
 
 const schema = z.object({
   id: z.string(),
@@ -90,6 +85,46 @@ defineFormAction(schema, () => Promise.resolve("saved"));
 defineFormAction(schema, {});
 
 const titleSchema = z.object({ title: z.string() });
+type User = { id: string; username: string };
+declare function getUser(): Promise<User | ActionFailure>;
+const guarded = defineFormAction(
+  schema,
+  { guard: getUser, nativeNumbers: ["hours"], locale: "de-DE" },
+  ({ guard, data, fail }) => {
+    expectTypeOf(guard).toEqualTypeOf<User>();
+    expectTypeOf(data).toEqualTypeOf<z.output<typeof schema>>();
+    // @ts-expect-error Guard data does not add fields to the schema.
+    fail.fields({ username: ["Taken"] });
+    return ok(guard.id);
+  },
+);
+expectTypeOf(useActionForm(schema, guarded, { nativeNumbers: ["hours"] }).saved).toEqualTypeOf<
+  string | undefined
+>();
+// @ts-expect-error The guard does not change the native number contract.
+useActionForm(schema, guarded);
+defineFormAction(titleSchema, { guard: () => ({ id: 1 }) }, ({ guard }) => {
+  expectTypeOf(guard).toEqualTypeOf<{ id: number }>();
+  return ok(guard.id);
+});
+defineFormAction(titleSchema, { guard: () => {} }, ({ guard }) => {
+  expectTypeOf(guard).toEqualTypeOf<void>();
+  return ok(null);
+});
+// @ts-expect-error A guard cannot rely on submitted data.
+defineFormAction(titleSchema, { guard: (form: FormData) => form }, () => ok(1));
+// @ts-expect-error Returning a boolean cannot deny access.
+defineFormAction(titleSchema, { guard: () => false }, () => ok(1));
+// @ts-expect-error An async guard cannot return a boolean either.
+defineFormAction(titleSchema, { guard: () => Promise.resolve(false) }, () => ok(1));
+declare const optionalGuard: { guard?: typeof getUser };
+// @ts-expect-error A possibly absent guard cannot guarantee the handler a user.
+defineFormAction(titleSchema, optionalGuard, ({ guard }) => ok(guard.id));
+// @ts-expect-error The handler cannot assume a user without a guard.
+defineFormAction(titleSchema, ({ guard }: { guard: User }) => ok(guard.id));
+// @ts-expect-error A guard runs only on the server.
+useActionForm(titleSchema, () => Promise.resolve(fail.root("Unavailable")), { guard: getUser });
+
 const create = defineFormAction(titleSchema, ({ data }) => Promise.resolve(ok(data.title)));
 const different = z.object({ name: z.string() });
 useActionForm(titleSchema, create);
@@ -198,8 +233,8 @@ nullable.hiddenProps("hours", null);
 nullable.hiddenProps("hours", 2);
 nullable.hiddenProps("due", null);
 nullable.hiddenProps("done", null);
-// @ts-expect-error An empty text field submits "", not null.
 nullable.hiddenProps("title", null);
+nullable.hiddenProps("title", "Buy milk");
 // @ts-expect-error The field is not nullable.
 nullable.hiddenProps("start", null);
 
@@ -235,3 +270,24 @@ useActionForm(sizeSchema, resizeText, { locale: "de-DE", nativeNumbers: ["width"
 useActionForm(sizeSchema, withCallbacks(resize, {}));
 declare const handwritten: (previous: unknown, form: FormData) => Promise<ActionResult<string>>;
 useActionForm(sizeSchema, handwritten, sizeOptions);
+
+const visit = z.object({
+  place: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("existing"), id: z.number() }),
+    z.object({ kind: z.literal("new"), name: z.string() }),
+  ]),
+  reviews: z.array(z.object({ rating: z.number() })),
+});
+// @ts-expect-error A discriminated union has no form decoder.
+defineFormAction(visit.pick({ place: true }), () => ok("saved"));
+// @ts-expect-error Repeated inputs cannot submit an array of objects.
+defineFormAction(visit.pick({ reviews: true }), {}, () => ok("saved"));
+// @ts-expect-error A handwritten action still uses the hook's form decoder.
+useActionForm(visit, handwritten);
+
+// Only the input to the transform needs a decoder.
+const transformed = z.object({ place: z.string().transform((name) => ({ name })) });
+const savePlace = defineFormAction(transformed, ({ data }) => ok(data.place));
+expectTypeOf(useActionForm(transformed, savePlace).saved).toEqualTypeOf<
+  { name: string } | undefined
+>();

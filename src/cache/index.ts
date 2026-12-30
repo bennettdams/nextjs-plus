@@ -45,7 +45,7 @@ export function revalidateTags({ profile }: { profile: Profile }, ...tags: Condi
 }
 
 /** The guard must throw to deny access. Keep the returned function outside "use cache". */
-export function gated<Args extends unknown[], Result>(
+export function guarded<Args extends unknown[], Result>(
   guard: NoInfer<(...args: Args) => void | Promise<void>>,
   query: (...args: Args) => Promise<Result>,
 ): (...args: Args) => Promise<Result> {

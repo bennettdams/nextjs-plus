@@ -5,7 +5,7 @@ export function hiddenValue(
   value: string | number | boolean | Date | null,
   locale?: string,
 ) {
-  // The decoder reads empty text as null for nullable numbers, dates and booleans.
+  // The decoder reads empty text as null for nullable fields.
   if (value === null) return "";
   if (
     (typeof value === "number" && !Number.isFinite(value)) ||
@@ -26,6 +26,16 @@ export function hiddenValue(
 
 const nonEditable = new Set(["hidden", "submit", "reset", "button"]);
 
+export function isVisibleControl(
+  control: Element,
+): control is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement {
+  return (
+    (control instanceof HTMLInputElement && !nonEditable.has(control.type)) ||
+    control instanceof HTMLSelectElement ||
+    control instanceof HTMLTextAreaElement
+  );
+}
+
 // Return the names without a visible control. A field can have only hidden
 // inputs or buttons, or no control at all. A checkbox can share a name with a
 // hidden fallback, so keep its errors inline.
@@ -33,13 +43,7 @@ export function withoutVisibleControl(form: HTMLFormElement, names: Iterable<str
   const remaining = new Set(names);
   const controls = Reflect.get(HTMLFormElement.prototype, "elements", form);
   for (const control of controls) {
-    if (
-      (control instanceof HTMLInputElement && !nonEditable.has(control.type)) ||
-      control instanceof HTMLSelectElement ||
-      control instanceof HTMLTextAreaElement
-    ) {
-      remaining.delete(control.name);
-    }
+    if (isVisibleControl(control)) remaining.delete(control.name);
   }
   return remaining;
 }

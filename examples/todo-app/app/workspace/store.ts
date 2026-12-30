@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
-import { cacheTags, gated } from "nextjs-plus/server";
+import { cacheTags, guarded } from "nextjs-plus/server";
 import { testRevision } from "../(e2e)/test-revision";
 import { labels } from "../todos/filters";
 import { tags, type Label } from "../todos/tags";
@@ -92,6 +92,6 @@ async function readTodo(workspaceId: string, viewerId: string, id: string) {
 }
 
 export const queries = {
-  list: gated(requireAccess, readList),
-  todo: gated(requireAccess, readTodo),
+  list: guarded(requireAccess, readList),
+  todo: guarded(requireAccess, readTodo),
 };

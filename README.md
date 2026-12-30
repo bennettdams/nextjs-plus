@@ -55,7 +55,7 @@ Find **Buy milk** in a filtered list, rename it to **Buy oat milk**, and show th
 
 3. **[Client URL state](#3-client-url-state)** · `nextjs-plus/client`
 
-   🧩 Change URL filters from a Client Component and show the new selection right away, before Next.js has loaded the results.
+   🧩 Show pending URL filters immediately and reuse the same filter values across renders while the query stays the same.
 
    💡 Add a **Home** button that shows the first page of home todos and lets **Back** restore the previous filters.
 
@@ -71,7 +71,7 @@ Find **Buy milk** in a filtered list, rename it to **Buy oat milk**, and show th
    // The URL becomes /todos?labels=home. Back restores page 2 and both labels.
    ```
 
-4. **[Server Actions](#4-server-actions)** · `nextjs-plus/server` · `nextjs-plus/client`
+4. **[Server Actions](#4-server-actions)** · `nextjs-plus` · `nextjs-plus/client`
 
    🧩 Return a typed success or failure from a Server Action, so the browser can show the right message for each outcome.
 
@@ -112,9 +112,9 @@ Find **Buy milk** in a filtered list, rename it to **Buy oat milk**, and show th
    }
    ```
 
-5. **[Forms](#5-forms)** · `nextjs-plus/server` · `nextjs-plus/client`
+5. **[Forms](#5-forms)** · `nextjs-plus` · `nextjs-plus/server` · `nextjs-plus/client`
 
-   🧩 Check a form with the same Zod schema in the browser and on the server, and keep what the user typed if the save fails.
+   🧩 Validate a flat Zod schema in the browser and on the server, check access before server validation, and keep edits made during a save.
 
    💡 Rename **Buy milk** to **Buy oat milk**, show errors below the input, and disable **Save** while the request is pending.
 
@@ -131,15 +131,19 @@ Find **Buy milk** in a filtered list, rename it to **Buy oat milk**, and show th
    // actions.ts
    "use server";
 
-   // 🧩 Validate the ID and title together
-   export const renameTodo = defineFormAction(renameSchema, async ({ data, fail }) => {
-     // 💡 Check ownership, save the title, and refresh both views
-     const saved = await saveTitle(data);
+   // 🧩 Check workspace access before validating the submitted fields
+   export const renameTodo = defineFormAction(
+     renameSchema,
+     { guard: requireWorkspace },
+     async ({ data, guard, fail }) => {
+       // 💡 Check ownership, save the title, and refresh both views
+       const saved = await saveTitle(guard, data);
 
-     // 🧩 Return an error or the saved title
-     if (!saved) return fail.root("Todo unavailable.");
-     return ok({ title: saved.title });
-   });
+       // 🧩 Return an error or the saved title
+       if (!saved) return fail.root("Todo unavailable.");
+       return ok({ title: saved.title });
+     },
+   );
    ```
 
    ```tsx
@@ -147,7 +151,7 @@ Find **Buy milk** in a filtered list, rename it to **Buy oat milk**, and show th
    "use client";
 
    export function RenameForm({ id, title }: z.input<typeof renameSchema>) {
-     // 🧩 Connect the editor to the Server Action
+     // 🧩 Check the schema in the browser before calling the Server Action
      const form = useActionForm(renameSchema, renameTodo, {
        // 💡 Confirm the rename
        onSuccess: ({ title }) => toast.success(`Saved ${title}`),
@@ -171,7 +175,7 @@ Find **Buy milk** in a filtered list, rename it to **Buy oat milk**, and show th
 
 6. **[Cache helpers](#6-cache-helpers)** · `nextjs-plus/server`
 
-   🧩 Define cache tags once, so a typo in a tag is a type error instead of an old title that stays on the page.
+   🧩 Use typed tags to refresh related data and `guarded` to check access on every read, including cache hits.
 
    💡 Refresh the todo page and the **home** list so both show **Buy oat milk**.
 
@@ -242,16 +246,17 @@ export default config;
 
 ### Choose an import
 
-| Where the code runs                                   | Import               | Available helpers                                                   |
-| ----------------------------------------------------- | -------------------- | ------------------------------------------------------------------- |
-| Shared between server and client                      | `nextjs-plus`        | Search params, typed routes, and [form data](#56-form-data)         |
-| Server Components, Server Actions, and Route Handlers | `nextjs-plus/server` | Shared helpers, `ok`, `fail`, `defineFormAction`, and cache helpers |
-| Client Components                                     | `nextjs-plus/client` | Shared helpers, URL state, `withCallbacks`, and `useActionForm`     |
+| Import               | Use it in                                             | Helpers                                                                   |
+| -------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------- |
+| `nextjs-plus`        | Server and client code                                | Search params, typed routes, [form data](#56-form-data), `ok`, and `fail` |
+| `nextjs-plus/server` | Server Components, Server Actions, and Route Handlers | `defineFormAction` and cache helpers                                      |
+| `nextjs-plus/client` | Client Components                                     | URL state, `withCallbacks`, and `useActionForm`                           |
 
+Each helper has one import path. A Server Action that validates a form imports `defineFormAction` from `nextjs-plus/server` and `ok` from `nextjs-plus`.
 If a Client Component imports `nextjs-plus/server`, the build fails. This keeps server code out of the browser.
 
 The [todo app](examples/todo-app/app/todos/actions.ts) uses named imports. All three entry points also support namespace imports.
-For example, use `import * as np from "nextjs-plus/server"` in [`renameTodo`](#5-forms) to call `np.defineFormAction` and `np.ok`.
+For example, use `import * as np from "nextjs-plus"` in [`renameTodo`](#5-forms) to call `np.ok`.
 Import React hooks by name so ESLint can check the Rules of Hooks.
 
 The examples simplify the [todo app](#development) to focus on renaming a todo. The app uses UUIDs where the examples use `42`.
@@ -532,6 +537,8 @@ The URL changes from `/todos?page=2&labels=home&labels=work` to `/todos?labels=h
 
 Define `filters` outside the component so all controls share pending changes.
 Creating a new definition on each render discards unsent changes.
+With the same definition, the hook reuses the `values` object across renders until the query changes.
+This includes pending edits, so a local render won't restart an effect that depends on `values`.
 
 #### 3.1 Updates and history
 
@@ -609,7 +616,7 @@ The [title editor](#5-forms) also needs to validate user input and show field er
 // app/todos/complete.ts
 "use server";
 
-import { fail, ok, type ActionFailure, type ActionResult } from "nextjs-plus/server";
+import { fail, ok, type ActionFailure, type ActionResult } from "nextjs-plus";
 import { getWorkspace } from "../workspace/store";
 import { refreshTodo } from "./refresh";
 
@@ -644,6 +651,7 @@ async function markAsDone(id: string) {
 
 You don't have to write the return type, because TypeScript can infer it. For explicit return types, use `ActionResult<T>` for either outcome and `ActionFailure` for a function that always returns an error.
 Check `result.status` to distinguish `"success"` from `"error"`.
+`ok`, `fail`, and both types work in server and client code. A Client Component can return `fail.fromSchema(error)` from its own check and handle it like a server result.
 
 | Call                                    | Result                                                                                                                                                  |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -720,41 +728,54 @@ export const renameSchema = z.object({
 });
 ```
 
-`defineFormAction` reads the submitted `FormData`, validates it, and returns the Zod errors to the form. You only write the code that saves valid data.
-`useActionForm` checks the same schema in the browser, so the user sees a mistake without waiting for the server.
-It also accepts `onSuccess` and `onError` directly, so you can skip `withCallbacks`.
+The form checks this schema twice:
+
+1. When the user submits, `useActionForm` checks it in the browser. If a value is invalid, the user sees the error immediately and the Server Action isn't called.
+2. If the browser check passes, `defineFormAction` checks the submitted `FormData` again on the server. It returns any Zod errors to the form, so you only write the code that saves valid data.
+
+`useActionForm` also accepts `onSuccess` and `onError` directly, so you can skip `withCallbacks`.
 
 #### 5.1 Validate and save on the server
 
 Anyone can send a request to a Server Action without using your form.
 For that reason, `defineFormAction` checks the submitted `FormData` even if the browser already validated it.
-The handler receives the trimmed title and the todo ID.
+The guard checks workspace access first. The handler receives the workspace, the trimmed title, and the todo ID.
 
 ```ts
 // app/todos/actions.ts
 "use server";
 
-import { defineFormAction, ok } from "nextjs-plus/server";
+import { fail, ok } from "nextjs-plus";
+import { defineFormAction } from "nextjs-plus/server";
 import type { z } from "zod";
 import { getWorkspace } from "../workspace/store";
 import { refreshTodo } from "./refresh";
 import { renameSchema } from "./rename-schema";
 
-// 🧩 Validate the ID and title together
-export const renameTodo = defineFormAction(renameSchema, async ({ data, fail }) => {
-  // 💡 Check ownership and save the trimmed title
-  const saved = await saveTitle(data);
+// 💡 Read the workspace from the current session
+async function requireWorkspace() {
+  return (await getWorkspace()) ?? fail.root("Open a workspace first.");
+}
 
-  // 🧩 Return the result to the editor
-  if (!saved) return fail.root("Todo unavailable.");
-  return ok({ title: saved.title });
-});
+// 🧩 Check workspace access before validating the submitted fields
+export const renameTodo = defineFormAction(
+  renameSchema,
+  { guard: requireWorkspace },
+  async ({ data, guard, fail }) => {
+    // 💡 Check ownership and save the trimmed title
+    const saved = await saveTitle(guard, data);
+
+    // 🧩 Return the result to the editor
+    if (!saved) return fail.root("Todo unavailable.");
+    return ok({ title: saved.title });
+  },
+);
 
 // 💡 Find the todo in the current user's workspace
-async function saveTitle({ id, title }: z.output<typeof renameSchema>) {
-  const workspace = await getWorkspace();
-  if (!workspace) return;
-
+async function saveTitle(
+  workspace: NonNullable<Awaited<ReturnType<typeof getWorkspace>>>,
+  { id, title }: z.output<typeof renameSchema>,
+) {
   const todo = workspace.todos.find((item) => item.id === id && item.authorId === workspace.userId);
   if (!todo) return;
 
@@ -785,7 +806,7 @@ import { toast } from "./toast";
 type Props = z.input<typeof renameSchema>;
 
 export function RenameForm({ id, title }: Props) {
-  // 🧩 Connect the editor to the Server Action
+  // 🧩 Check the schema in the browser before calling the Server Action
   const form = useActionForm(renameSchema, renameTodo, {
     // 💡 Show a notice after a successful rename
     onSuccess: ({ title }) => toast.success(`Saved ${title}`),
@@ -830,12 +851,18 @@ TypeScript can't distinguish rules such as `z.string().min(1)` and `z.string().m
 The check uses the inferred type of a `defineFormAction` action. For a handwritten Server Action, declare both parameters explicitly, as in `(previous: unknown, form: FormData)`.
 `withCallbacks` keeps the check, but an explicit `Promise<…>` return type turns it off.
 
-Use `defineFormAction(schema, handler)` for the defaults. To set [`locale` or `nativeNumbers`](#562-number-formats), pass the options between the schema and the handler with `defineFormAction(schema, options, handler)`.
+Use `defineFormAction(schema, handler)` for the defaults. Pass `guard`, [`locale` or `nativeNumbers`](#562-number-formats) between the schema and the handler with `defineFormAction(schema, options, handler)`.
 
 The handler doesn't have to be `async`. It can return the result of `ok` or `fail` directly.
 
-The handler runs only after validation succeeds. Anyone who submits the form can see validation errors before `saveTitle` checks access.
-If you need to check access first, call [`parseFormData`](#564-parse-without-a-form-helper) after the check, as in [`changeTodo`](examples/todo-app/app/todos/change.ts).
+On each server call, `defineFormAction` calls `guard()` without arguments before it reads the locale or the submitted fields.
+The guard can be synchronous or asynchronous. TypeScript infers the handler's `guard` from the value the guard returns.
+
+- Return the signed-in user or workspace to use it in the handler. A guard that only checks access can return nothing on success.
+- To deny access, throw, redirect, or return a failure such as `fail.root("Open a workspace first.")`. The action skips validation and the handler. Returning a boolean or `null` throws a `TypeError`.
+
+The [todo actions](examples/todo-app/app/todos/actions.ts) use `guard: workspace` in the handler's parameter list to name the result `workspace`.
+Keep checks that need a validated field, such as ownership of the submitted todo ID, in the handler.
 
 Some problems only show up when you save, such as a title that another todo already uses.
 Report them with the handler's `fail.fields`, so the message appears next to the field. TypeScript checks the keys against `renameSchema`.
@@ -849,7 +876,11 @@ Use `fail.root` for problems that the user can't fix in a field, such as a missi
 
 Errors appear when the user leaves a field, and for all fields on submit.
 While an error is visible, it updates as the user types.
-If client validation fails, the hook stops the submission, so the user doesn't wait for a response that would only repeat the error.
+If client validation fails on submit, the hook doesn't call the Server Action, so the user doesn't wait for a response that would only repeat the error.
+
+After a failed submit, the hook focuses the first field on the page that the user can fix. It skips hidden, disabled, and read-only controls.
+A server error leaves the focus alone if the user has edited the form or moved to another control during the save.
+If no invalid field can take focus, the page scrolls to the first message in an element with an `errorId`. Errors for the whole form don't move the focus, so announce `rootErrors` with `role="alert"`.
 
 | API                        | What it does                                                                                                                                                 |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -857,13 +888,14 @@ If client validation fails, the hook stops the submission, so the user doesn't w
 | `fields`                   | Typed field names for the `name` attribute. Use them for a control that sets its own ARIA attributes.                                                        |
 | `fieldProps(name, props?)` | Connects an input to its error, so a screen reader can announce it. Sets `name`, `aria-invalid`, and `aria-describedby`. Merges your own `aria-describedby`. |
 | `hiddenProps(name, value)` | Submits a value the user doesn't edit, such as an ID. Sets `type="hidden"`, `name`, and the submitted text for a scalar value.                               |
+| `validateField(name)`      | Checks a field after a custom control changes. See [Custom controls](#541-custom-controls).                                                                  |
 | `errorId(name)`            | The ID for the field's error element. `fieldProps` points to this ID.                                                                                        |
 | `fieldError(name)`         | The first visible error, or `undefined`. Use it to show one message at a time.                                                                               |
 | `fieldErrors(name)`        | All visible errors for the field. Use it to list everything the user has to fix.                                                                             |
 | `rootErrors`               | Errors that have no visible field to appear next to. These are errors for the whole form, unknown fields, and fields without a visible control.              |
 
 Use `hiddenProps` with a string, number, boolean, or `Date` that matches the schema input before any transforms.
-Nullable numbers, booleans, and dates also accept `null`. `NaN`, infinite numbers, and invalid dates throw a `TypeError`.
+Nullable fields also accept `null`. `NaN`, infinite numbers, and invalid dates throw a `TypeError`.
 After hydration, if a field has only hidden inputs or no control in the form, its errors also appear in `rootErrors`.
 For example, the user sees "Invalid todo ID." if the form leaves out the ID input.
 If the page has an element with the field's `errorId`, the errors appear only there. This also covers custom widgets that submit a hidden input.
@@ -895,6 +927,52 @@ export function TitleField({ form }: Props) {
 Server errors for a field stay until the user edits that field.
 For number fields, pass the same [`locale` and `nativeNumbers`](#562-number-formats) here and on the server.
 
+##### 5.4.1 Custom controls
+
+A slider or picker often keeps its value in React state and submits it through a hidden input.
+The browser fires no event when React updates that input, so call `validateField` when the user changes the control.
+This example adds a slider for the hours in [`estimateSchema`](#562-number-formats).
+
+```tsx
+import { useState } from "react";
+import type { ActionForm } from "nextjs-plus/client";
+import type { estimateTodo } from "./estimate-action";
+import type { estimateSchema } from "./estimate-schema";
+import { Slider } from "./slider";
+
+type Props = { form: ActionForm<typeof estimateSchema, typeof estimateTodo> };
+
+export function HoursField({ form }: Props) {
+  const [hours, setHours] = useState<number | null>(null);
+  // 🧩 Connect the slider to its error message
+  const { name, ...aria } = form.fieldProps("hours");
+
+  function change(value: number) {
+    // 💡 Show the new value
+    setHours(value);
+    // 🧩 Check it once React has updated the hidden input
+    form.validateField(name);
+  }
+
+  return (
+    <>
+      {/* 💡 Pass the ARIA attributes to the element that takes focus */}
+      <Slider {...aria} aria-label="Hours" value={hours ?? 0} onChange={change} />
+      {/* 🧩 Submit the hours only after the user has chosen them */}
+      {hours !== null && <input {...form.hiddenProps("hours", hours)} />}
+      <p id={form.errorId("hours")}>{form.fieldError("hours")}</p>
+    </>
+  );
+}
+```
+
+Select **Save** without choosing the hours. The slider takes focus and "Enter a number of hours." appears. Move the slider and the message disappears, even if the user picks `0`.
+
+Call `validateField` in the same event handler as your state update, and only for changes by the user.
+It shows the field's errors, clears its server errors, and keeps newer edits if a save is running.
+The hook finds the control to focus through `aria-describedby`, so the attribute must be on the focusable element. For a Radix slider, that's the `Thumb`.
+Radix doesn't call `onValueChange` when the user selects the value it already shows. Handle `onPointerDown` too if the first position is a valid choice.
+
 #### 5.5 Submission and reset
 
 `form.isPending` is `true` while the action runs. Extra submits during that time are ignored, so a double click saves only once.
@@ -911,10 +989,18 @@ The server doesn't need to send the input back.
 After a successful save, `form.saved?.title ?? title` makes **Buy oat milk** the new default.
 **Reset** now restores that title. For a creation form, keep the defaults empty.
 
+If the user edits the form during a save, the hook skips the automatic reset to keep the newer edits.
+Use `onSuccess` to confirm the save and `onReset` to reset controls that keep their values in React state.
+The [rating example](examples/todo-app/app/%28e2e%29/rating/form.tsx) passes `onReset: () => setRating(null)` to `useActionForm`.
+If the user changes the rating from 7 to 8 while saving 7, `onSuccess` still runs. The hook skips `onReset`, so the slider stays at 8.
+
+If a custom control dispatches an `input` event to sync its own state after a save, stop that event from bubbling to the form.
+Let events for user edits reach the form.
+
 If the editor can switch between records, give it a `key` such as `key={todo.id}`. Otherwise, the title you saved for one todo can appear in the editor for the next one.
 See the [todo app's form](examples/todo-app/app/todos/todo-form.tsx) for an editor that also handles labels and estimated hours.
 
-`form.reset()` or a reset button clears messages but doesn't cancel a save that is already running.
+Calling `form.reset()` or pressing a reset button also runs `onReset` and clears messages. A reset doesn't cancel a save that is already running.
 
 #### 5.6 Form data
 
@@ -924,17 +1010,22 @@ Both follow the rules below, so the browser and the server agree on every value.
 
 ##### 5.6.1 Field rules
 
-The schema must be a flat `z.object` with synchronous fields. A form submits a flat list of names and values, so nested objects and unions throw a `TypeError`.
+Use a flat `z.object` with synchronous fields. TypeScript flags unsupported inputs such as nested objects, unions, and arrays of objects.
+The decoder also checks at runtime and throws a `TypeError` that names the field.
+A transform can still turn a supported input into an object because the decoder reads the input side of the schema.
 
 | Input         | Result                                                                                                                                |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Missing field | Zod applies the field's `optional` or `default` rule.                                                                                 |
-| Empty text    | Strings stay `""`. An empty number, date, or boolean becomes `null` if allowed, otherwise missing.                                    |
+| Empty text    | Becomes `null` if the field is nullable. Otherwise, strings stay `""` and other types count as missing.                               |
 | Repeated name | Arrays keep every value. A non-array field fails, so no value is dropped without an error.                                            |
 | Checkbox      | `on` and `true` mean checked. An unchecked box sends nothing, so use `z.boolean().default(false)`.                                    |
 | Number        | Uses [URL number rules](#13-field-types), unless you set `locale`.                                                                    |
 | Date          | Use `z.iso.date()` for `<input type="date">`, which submits a day without a time. `z.date()` needs a full timestamp with a time zone. |
 | File          | `z.file()` keeps any file with a name. An empty file without a name counts as missing.                                                |
+
+For optional text such as a link, use `z.url().nullable().default(null)`. The handler gets `null` if the user leaves the input blank or the form doesn't render it.
+With `z.url().optional()`, a blank input still fails, because the browser submits `""`.
 
 For a group of checkboxes, use an array so you keep every checked value.
 For example, the [list filters](#1-search-params) can reuse the `label` schema for both checkboxes.
@@ -999,7 +1090,8 @@ export const estimateOptions = { locale: "de-DE" };
 // app/todos/estimate-action.ts
 "use server";
 
-import { defineFormAction, ok } from "nextjs-plus/server";
+import { ok } from "nextjs-plus";
+import { defineFormAction } from "nextjs-plus/server";
 import { saveEstimate } from "./estimate-store";
 import { estimateOptions, estimateSchema } from "./estimate-schema";
 
@@ -1065,11 +1157,18 @@ const form = useActionForm(estimateSchema, estimateTodo, { locale });
 ```
 
 An unsupported locale throws a `RangeError`, so check values that the user can change.
-If the user changes the setting in another tab, an open form keeps the old locale until you render it again with the new one.
+
+An open form can still use `en-US` after the user switches to `de-DE` in another tab.
+The same text, `1.234`, then means 1.234 hours in the browser and 1234 hours on the server.
+
+After hydration, `useActionForm` sends the locale it used to validate the form.
+If it differs from the server's locale and the form includes a nonempty localized number, `defineFormAction` returns a form error before calling your handler.
+The user keeps their draft. Show `form.rootErrors` and let them review the number in the new format before saving again.
+Fields in `nativeNumbers` use the same format in every locale.
 
 ##### 5.6.4 Parse without a form helper
 
-Most forms don't need this step. Use `parseFormData` when `defineFormAction` doesn't fit, for example in a Route Handler or when you must check access before validation.
+Most forms don't need this step. Use `parseFormData` in a Route Handler or to validate server values alongside submitted fields, as in [`changeTodo`](examples/todo-app/app/todos/change.ts).
 It follows the same rules and returns the same result type as Zod's `safeParse`.
 
 ```ts
@@ -1105,7 +1204,7 @@ Read that value on the server and pass `extra` as a plain object. Validation fai
 
 ```ts
 // app/todos/read-rename.ts
-import { parseFormData } from "nextjs-plus/server";
+import { parseFormData } from "nextjs-plus";
 import { z } from "zod";
 import { renameSchema } from "./rename-schema";
 
@@ -1165,8 +1264,9 @@ tags.list("w1", "home"); // "list:w1:home"
 #### 6.2 Check access before a cached read
 
 On a cache hit, Next.js skips the function body, including any access checks inside it. A user who has lost access could still get the cached todo.
-`gated(guard, query)` runs the guard on every call. The guard gets the query arguments and must throw to deny access.
-If the guard returns a value such as `false`, the call throws too, so a guard that returns its answer instead of throwing doesn't let anyone in.
+`guarded(guard, query)` runs the guard on every call. The guard gets the query arguments and must throw to deny access.
+A query guard must return nothing on success. Returning any value, even `false`, throws a `TypeError`.
+A [form action guard](#53-validation-and-access) can also return data for its handler.
 
 In the [workspace store](examples/todo-app/app/workspace/store.ts), `getWorkspace` checks the current session and `loadTodos` reads the viewer's todos.
 Keep both cached functions private so callers go through the access check.
@@ -1174,7 +1274,7 @@ Keep both cached functions private so callers go through the access check.
 ```ts
 // app/workspace/store.ts
 import { notFound } from "next/navigation";
-import { cacheTags, gated } from "nextjs-plus/server";
+import { cacheTags, guarded } from "nextjs-plus/server";
 import { tags, type Label } from "../todos/tags";
 
 // 💡 Check the workspace and viewer against the session
@@ -1201,8 +1301,8 @@ async function readList(workspaceId: string, viewerId: string, label: Label) {
 
 // 🧩 Check access on every call, including cache hits
 export const queries = {
-  todo: gated(requireAccess, readTodo),
-  list: gated(requireAccess, readList),
+  todo: guarded(requireAccess, readTodo),
+  list: guarded(requireAccess, readList),
 };
 ```
 
@@ -1264,18 +1364,20 @@ The [contributor guide](CONTRIBUTING.md) covers tests, supported versions, and r
 
 ## Roadmap
 
-| Planned                 | Purpose                                                                                    |
-| ----------------------- | ------------------------------------------------------------------------------------------ |
-| Combined route parsing  | Read path and search parameters with one call.                                             |
-| Client path parameters  | Read validated path parameters in a Client Component.                                      |
-| Form feedback           | Focus the first invalid field, link to errors from a summary, and choose when to validate. |
-| Native GET search       | Search and filter before hydration.                                                        |
-| Multiple submit intents | Apply different validation rules to buttons such as **Save draft** and **Publish**.        |
-| Pagination              | Redirect to the last page when the current page no longer exists.                          |
-| Postgres errors         | Turn database constraint errors into field errors.                                         |
-| Partial edits           | Tell an unchecked box from a field that the form left out.                                 |
-| Concurrent edits        | Keep the user's draft when someone else has saved a newer version.                         |
-| ESLint plugin           | Flag missing cache tags and exported queries without a guard.                              |
+These are the current priorities. Some may only need an example in the todo app.
+
+| Priority | Proposal                | Purpose                                                                      |
+| -------- | ----------------------- | ---------------------------------------------------------------------------- |
+| 1        | Concurrent edits        | Keep the user's draft when another tab has saved a newer version.            |
+| 2        | Combined route parsing  | Read path and search parameters in one call, checking the path first.        |
+| 3        | Filter links            | Change one filter in a link or redirect while keeping the rest of the query. |
+| 4        | Unsaved changes         | Tell users when their draft differs from the last saved values.              |
+| 5        | Multiple submit intents | Apply different validation rules to **Save draft** and **Publish**.          |
+| 6        | Pagination              | Redirect to the last page when the current page no longer exists.            |
+| 7        | Partial edits           | Tell an unchecked box from a field the form left out.                        |
+| 8        | Client path parameters  | Read validated path parameters in a Client Component.                        |
+
+Longer-term ideas include a linked error summary, mapping Postgres constraint errors to fields and checking cache usage with an ESLint plugin.
 
 ## Design principles
 

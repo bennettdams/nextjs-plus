@@ -35,12 +35,11 @@ dependencies are missing. The packaging step uses the system `tar` command.
 | `npm run test:e2e:all` | Run the same journey in Chromium, Firefox and WebKit            |
 
 The package is ESM-only. Export shared helpers from `src/index.ts`, server helpers
-from `src/server.ts`, and client helpers from `src/client.ts`. Both the server
-and client re-export the shared helpers. Within the library, import directly
-from the implementation files.
+from `src/server.ts`, and client helpers from `src/client.ts`. Give each helper one
+import path, so the server and client entries never re-export shared helpers. Within
+the library, import directly from the implementation files.
 
 Put `"use client"` in the file that defines a client helper, not in `src/client.ts`.
-A directive there would stop the shared helpers from working in Server Components.
 The build keeps one JavaScript file per module so the directives survive. The setup
 script lists the files that need one.
 

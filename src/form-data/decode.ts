@@ -38,6 +38,23 @@ type Unwrap<T> = T extends {
   : T;
 type Scalar<T> = Unwrap<T> extends z.core.$ZodArray<infer U> ? Unwrap<U> : Unwrap<T>;
 
+// As in describeField, all choices must use the same decoder.
+type Choice = z.core.$ZodType<string> | z.core.$ZodType<number> | z.core.$ZodType<boolean>;
+// A widened ZodType has no known kind. Leave it to describeField at runtime.
+type Unsupported<T extends z.core.SomeType> = T["_zod"]["def"]["type"] extends "enum" | "literal"
+  ? Exclude<T, Choice>
+  : Extract<T["_zod"]["def"]["type"], Field["kind"]> extends never
+    ? T
+    : never;
+
+export type UnsupportedKeys<S extends z.ZodObject> = {
+  [K in FormKey<S>]: Unsupported<Scalar<S["shape"][K]>> extends never ? never : K;
+}[FormKey<S>];
+
+export type FormSchema<S extends z.ZodObject> = S & {
+  shape: Record<UnsupportedKeys<S>, never>;
+};
+
 type Null<T> = T extends { _zod: { def: { type: "nullable" } } }
   ? null
   : T extends {
@@ -49,10 +66,8 @@ type Null<T> = T extends { _zod: { def: { type: "nullable" } } }
 // Coercing schemas default to unknown input. Use the decoded scalar type
 // before any transforms.
 type Input<T> = unknown extends z.input<T> ? z.output<Unwrap<T>> : z.input<T>;
-// An empty control means null, except for text, where it means "".
-type HiddenValue<T> = [Extract<Input<T>, string>] extends [never]
-  ? Extract<Input<T>, number | boolean | Date> | Null<T>
-  : Extract<Input<T>, string>;
+// The decoder reads an empty control as null if the input accepts it.
+type HiddenValue<T> = Extract<Input<T>, string | number | boolean | Date> | Null<T>;
 
 /** The values a hidden control can submit. Read the shape so loose objects keep their keys. */
 export type HiddenValues<S extends z.ZodObject> = {
@@ -82,10 +97,10 @@ function decode(
     if (field.kind === "file") return value;
     return invalid("Expected text");
   }
-  if (field.kind === "string") return value;
   if (field.kind === "file") return invalid("Expected a file");
+  if (value === "" && field.nullable) return null;
+  if (field.kind === "string") return value;
   if (value === "") {
-    if (field.nullable) return null;
     if (field.rejectBlank) return invalid("Expected on, true, or false");
     return undefined;
   }

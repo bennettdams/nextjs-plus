@@ -1,6 +1,7 @@
 "use server";
 
-import { defineFormAction, ok } from "nextjs-plus/server";
+import { ok } from "nextjs-plus";
+import { defineFormAction } from "nextjs-plus/server";
 import { workspaceSchema } from "./schema";
 import { createWorkspace } from "./store";
 

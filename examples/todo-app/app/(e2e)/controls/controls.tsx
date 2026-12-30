@@ -33,8 +33,12 @@ export function Controls() {
         : null;
     },
   });
+  const [snapshot, remember] = useState<typeof values>();
   return (
     <main aria-busy={isPending}>
+      <button aria-pressed={snapshot === values} onClick={() => remember(values)}>
+        Remember filters
+      </button>
       {search && <Field name={filters.keys.q} label="Search" />}
       {tags && <Field name={filters.keys.tag} label="Tags" />}
       <Field name={filters.keys.q} label="Second search" />

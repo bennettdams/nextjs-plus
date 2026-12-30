@@ -1,7 +1,7 @@
 import { expectTypeOf } from "vitest";
 import { z } from "zod";
 import type { ComponentProps } from "react";
-import { ok, fail } from "nextjs-plus/server";
+import { ok, fail } from "nextjs-plus";
 import { useActionForm } from "nextjs-plus/client";
 
 const schema = z.object({
@@ -22,6 +22,9 @@ const form = useActionForm(schema, save, {
   },
   onError(error) {
     expectTypeOf(error).toEqualTypeOf<typeof failed>();
+  },
+  onReset(...args) {
+    expectTypeOf(args).toEqualTypeOf<[]>();
   },
 });
 expectTypeOf(form.result).toEqualTypeOf<Result | null>();

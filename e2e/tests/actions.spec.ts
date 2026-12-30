@@ -140,12 +140,17 @@ test("the workspace form validates locally and protects the corrected draft whil
   const name = page.getByLabel("Workspace name");
   await name.fill(" X ");
   const create = page.getByRole("button", { name: "Create workspace" });
+  let posts = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST") posts++;
+  });
   await create.click();
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(
     "Use at least three characters.",
   );
   await expect(name).toBeEditable();
   await expect(name).toHaveValue(" X ");
+  expect(posts).toBe(0);
   await name.fill(" Shared ");
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   let release!: () => void;
@@ -166,6 +171,7 @@ test("the workspace form validates locally and protects the corrected draft whil
   }
   const open = page.getByRole("link", { name: "Open Shared" });
   await expect(open).toHaveAttribute("href", "/todos");
+  expect(posts).toBe(1);
   await open.click();
   await expect(page.getByText("Shared", { exact: true })).toBeVisible();
 });

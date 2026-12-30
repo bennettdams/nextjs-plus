@@ -10,15 +10,18 @@ import {
   type SyntheticEvent,
 } from "react";
 import type { z } from "zod";
-import type { HiddenValues, NumberKey } from "../../form-data/decode.js";
+import type { FormSchema, HiddenValues, NumberKey } from "../../form-data/decode.js";
 import { formFields, parseFormData } from "../../form-data/index.js";
 import type { FormStateAction } from "../form.js";
 import type { ActionResult as Result } from "../index.js";
 import { hasStatus, withCallbacks, type Action, type Callbacks } from "./callbacks.js";
+import { focusFirstError } from "./focus.js";
 import { hiddenValue, withoutVisibleControl } from "./hidden.js";
 import { formErrors } from "./errors.js";
 
 type Options<R extends Result> = Callbacks<R> & {
+  /** Reset controlled values when the form resets manually or after a successful save. */
+  onReset?: () => void;
   locale?: string;
   permalink?: string;
   extra?: never;
@@ -41,24 +44,67 @@ function errorId(id: string, name: string) {
   return `${id}-error-${encodeURIComponent(name)}`;
 }
 
+function validate<S extends z.ZodObject>(
+  schema: FormSchema<S>,
+  form: HTMLFormElement,
+  data: FormData,
+  { locale, nativeNumbers }: { locale?: string; nativeNumbers?: readonly NumberKey<S>[] },
+) {
+  const fields = formFields<S>(schema);
+  const parsed = parseFormData<S>(schema, data, {
+    ...(locale !== undefined && { locale }),
+    ...(nativeNumbers && { nativeNumbers }),
+  });
+  const issues = parsed.success ? [] : parsed.error.issues;
+
+  // Browsers submit incomplete numbers as empty strings. A nullable schema
+  // can accept that as a deliberate clear. Only fall back to the browser
+  // message if validation has no explanation for this field.
+  // Include controls linked by form ID even if a field is named "elements".
+  const controls = Reflect.get(HTMLFormElement.prototype, "elements", form);
+  for (const control of controls) {
+    if (
+      !(control instanceof HTMLInputElement) ||
+      !control.willValidate ||
+      !control.validity.badInput
+    )
+      continue;
+    const { name } = control;
+    if (!Object.hasOwn(fields, name)) continue;
+    if (!issues.some((issue) => issue.path[0] === name)) {
+      issues.push({ code: "custom", path: [name], message: control.validationMessage });
+    }
+  }
+  return issues;
+}
+
 export function useActionForm<
   S extends z.ZodObject,
   R extends Result,
   N extends NumberKey<S> = never,
 >(
-  schema: S,
+  schema: FormSchema<S>,
   action: FormStateAction<NoInfer<S>, R, NoInfer<N>>,
   options: NoInfer<Options<R>> & { nativeNumbers?: readonly N[] } = {},
 ) {
-  const fields = formFields(schema);
+  const fields = formFields<S>(schema);
   type Name = `${keyof typeof fields & (string | number)}`;
   const id = useId();
   const ref = useRef<HTMLFormElement>(null);
   const submission = useRef<"pending" | "edited" | null>(null);
+  const submitFocus = useRef<Element | null>(null);
+  const focusError = useRef(false);
+  const requested = useRef(new Set<string>());
   const [feedback, setFeedback] = useState(() => ({ ...emptyFeedback(), showResult: true }));
 
+  // Pass the locale separately so it can't collide with a form field.
+  function submitForm(previous: R | null, form: FormData) {
+    return options.locale === undefined
+      ? action(previous, form)
+      : action(previous, form, options.locale);
+  }
   // The server needs the original Server Function to emit a native POST.
-  const submit = typeof window === "undefined" ? action : withCallbacks(action, options);
+  const submit = typeof window === "undefined" ? action : withCallbacks(submitForm, options);
   const [state, dispatch, isPending] = useActionState<R | null, FormData>(
     submit,
     null,
@@ -106,50 +152,59 @@ export function useActionForm<
     if (isPending || !submission.current) return;
     if (result?.status === "success" && submission.current === "pending" && !feedback.changed.size)
       reset();
+    if (result?.status === "error" && submission.current === "pending") {
+      // Disabling the submit button moves focus to an element around the form.
+      // Any other change means the user has moved on.
+      const active = document.activeElement;
+      focusError.current =
+        !active || active === submitFocus.current || active.contains(ref.current);
+    }
     submission.current = null;
   }, [isPending, result, feedback.changed]);
 
-  function validate(form: HTMLFormElement, data: FormData) {
-    const { locale, nativeNumbers } = options;
-    const parsed = parseFormData(schema, data, {
-      ...(locale !== undefined && { locale }),
-      ...(nativeNumbers && { nativeNumbers }),
-    });
-    const issues = parsed.success ? [] : parsed.error.issues;
+  // Wait for the messages to render so a screen reader can announce them.
+  useLayoutEffect(() => {
+    if (!focusError.current) return;
+    focusError.current = false;
+    if (!ref.current) return;
+    focusFirstError(
+      ref.current,
+      new Set([...local.fields.keys(), ...server.fields.keys()]),
+      (name) => errorId(id, name),
+    );
+  });
 
-    // Browsers submit incomplete numbers as empty strings. A nullable schema
-    // can accept that as a deliberate clear. Only fall back to the browser
-    // message if validation has no explanation for this field.
-    // Include controls linked by form ID even if a field is named "elements".
-    const controls = Reflect.get(HTMLFormElement.prototype, "elements", form);
-    for (const control of controls) {
-      if (
-        !(control instanceof HTMLInputElement) ||
-        !control.willValidate ||
-        !control.validity.badInput
-      )
-        continue;
-      const { name } = control;
-      if (!Object.hasOwn(fields, name)) continue;
-      if (!issues.some((issue) => issue.path[0] === name)) {
-        issues.push({ code: "custom", path: [name], message: control.validationMessage });
-      }
-    }
-    return issues;
-  }
+  // A custom control calls validateField next to its own state update. Both
+  // are committed together, so its hidden input has the new value by now.
+  useLayoutEffect(() => {
+    if (!requested.current.size || !ref.current) return;
+    const names = [...requested.current];
+    requested.current.clear();
+    const issues = validate<S>(schema, ref.current, new FormData(ref.current), options);
+    setFeedback((previous) => ({
+      ...previous,
+      issues,
+      touched: new Set([...previous.touched, ...names]),
+      changed: new Set([...previous.changed, ...names]),
+    }));
+  }, [feedback, schema, options]);
 
   function onSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submission.current) return;
     const submitter = event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null;
     const data = new FormData(event.currentTarget, submitter);
-    const issues = validate(event.currentTarget, data);
+    const issues = validate<S>(schema, event.currentTarget, data, options);
     setFeedback({
       ...emptyFeedback(issues),
       touched: new Set(issues.length ? Object.keys(fields) : []),
       showResult: !issues.length,
     });
-    if (issues.length) return;
+    if (issues.length) {
+      focusError.current = true;
+      return;
+    }
+    submitFocus.current = document.activeElement;
     // The next result can replace React's current success with a failure.
     if (success) setPreviousSuccess(success);
     // Keep the uncontrolled DOM values intact when an action returns a failure.
@@ -181,7 +236,7 @@ export function useActionForm<
       touch || local.root.length > 0 || [...feedback.touched].some((key) => local.fields.has(key));
     if (!check && !isPending && !result) return;
     const issues = check
-      ? validate(event.currentTarget, new FormData(event.currentTarget))
+      ? validate<S>(schema, event.currentTarget, new FormData(event.currentTarget), options)
       : feedback.issues;
     setFeedback((previous) => ({
       ...previous,
@@ -201,14 +256,17 @@ export function useActionForm<
       onReset() {
         // Keep the result when the hook resets controls after success.
         if (!submission.current || isPending) setFeedback(emptyFeedback());
+        options.onReset?.();
       },
-      onInputCapture() {
-        // Reset affects every control, even those outside React or the schema.
-        if (submission.current) submission.current = "edited";
+      onInputCapture(event: SyntheticEvent<HTMLFormElement>) {
+        // Protect native edits even if the control stops propagation.
+        if (submission.current && event.isTrusted) submission.current = "edited";
       },
       onBlur: (event: SyntheticEvent<HTMLFormElement>) => update(event, true),
       // Clearing an incomplete number leaves value === "", so React may skip onChange.
       onInput(event: SyntheticEvent<HTMLFormElement>) {
+        // Widgets can stop their internal sync events and bubble user edits.
+        if (submission.current && !event.isTrusted) submission.current = "edited";
         if (event.target instanceof HTMLInputElement && event.target.type === "number")
           update(event, false);
       },
@@ -223,6 +281,11 @@ export function useActionForm<
     saved,
     reset,
     rootErrors: [...local.root, ...server.root, ...Array.from(summary).flatMap(fieldMessages)],
+    validateField(name: Name) {
+      if (submission.current) submission.current = "edited";
+      requested.current.add(name);
+      setFeedback((previous) => ({ ...previous }));
+    },
     errorId: (name: Name) => errorId(id, name),
     fieldErrors: (name: Name) => fieldMessages(name),
     fieldError: (name: Name) => fieldMessages(name)[0],

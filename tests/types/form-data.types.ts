@@ -81,3 +81,19 @@ parseFormData(unsupported, data, { nativeNumbers: ["fallback"] });
 formFields(z.string());
 // @ts-expect-error URLSearchParams is not FormData.
 parseFormData(schema, new URLSearchParams());
+
+// @ts-expect-error Nested arrays cannot be decoded even without nativeNumbers.
+parseFormData(z.object({ values: z.array(z.array(z.string()).readonly()).optional() }), data);
+// @ts-expect-error The input side of this pipe is a transform.
+parseFormData(z.object({ text: z.preprocess(String, z.string()) }), data);
+// @ts-expect-error Optional wrappers do not make a union decodable.
+parseFormData(z.object({ choice: z.union([z.number(), z.string()]).nullish() }), data);
+// @ts-expect-error A single field cannot mix literal kinds.
+parseFormData(z.object({ choice: z.literal(["none", 1]) }), data);
+const authored = z.object({ title: z.string(), author: z.object({ id: z.number() }) });
+// @ts-expect-error The browser cannot supply a nested author.
+parseFormData(authored, data);
+// @ts-expect-error Supplying an unrelated value still leaves the author undecodable.
+parseFormData(authored, data, { extra: { title: "Test" } });
+// Trusted values bypass decoding but still go through Zod.
+parseFormData(authored, data, { extra: { author: { id: 1 } } });

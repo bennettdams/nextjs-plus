@@ -4,7 +4,7 @@ import { cacheTag, revalidateTag, updateTag } from "next/cache.js";
 import {
   cacheTags,
   defineCacheTags,
-  gated,
+  guarded,
   revalidateTags,
   tag,
   updateTags,
@@ -137,7 +137,7 @@ test("the guard checks every requested resource and viewer before even a warm re
     if (!cache.has(key)) cache.set(key, { viewer, id });
     return cache.get(key);
   });
-  const query = gated(guard, read);
+  const query = guarded(guard, read);
   const first = await query("a", "alex", 1);
   assert.equal(await query("a", "alex", 1), first);
   await assert.rejects(query("b", "alex", 1), (error) => error === denied);
@@ -160,9 +160,9 @@ test("a no-argument guard and the query both propagate exceptions unchanged", as
     throw error;
   };
   const query = vi.fn(reject);
-  await assert.rejects(gated(() => false, query)(1), TypeError);
-  await assert.rejects(gated(reject, query)(1), (cause) => cause === error);
+  await assert.rejects(guarded(() => false, query)(1), TypeError);
+  await assert.rejects(guarded(reject, query)(1), (cause) => cause === error);
   assert.equal(query.mock.calls.length, 0);
-  await assert.rejects(gated(() => {}, query)(1), (cause) => cause === error);
+  await assert.rejects(guarded(() => {}, query)(1), (cause) => cause === error);
   assert.deepEqual(query.mock.calls, [[1]]);
 });

@@ -59,15 +59,21 @@ test("hidden inputs round-trip scalar values before schema transforms", () => {
   });
 });
 
-test("a hidden null reaches nullable numbers, dates and booleans as null", () => {
+test("a hidden null reaches nullable fields as null", () => {
   const schema = z.object({
     hours: z.number().nullable(),
     due: z.date().nullable(),
     done: z.boolean().nullable(),
+    authorId: z.string().nullable(),
   });
   const form = new globalThis.FormData();
-  for (const key of ["hours", "due", "done"]) form.set(key, hiddenValue(key, null));
-  assert.deepEqual(parseFormData(schema, form).data, { hours: null, due: null, done: null });
+  for (const key of Object.keys(schema.shape)) form.set(key, hiddenValue(key, null));
+  assert.deepEqual(parseFormData(schema, form).data, {
+    hours: null,
+    due: null,
+    done: null,
+    authorId: null,
+  });
 });
 
 test("hidden values that cannot be submitted name their field", () => {

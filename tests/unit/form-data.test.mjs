@@ -95,6 +95,31 @@ test("missing and cleared fields use schema rules without implicit zero or epoch
   assert.deepEqual(paths(required, { page: "", due: "" }), [["page"], ["due"]]);
 });
 
+test("blank text becomes null only when the input accepts null", () => {
+  const url = z.url({ protocol: /^https$/ });
+  const schema = z.object({
+    source: url.nullable().default(null),
+    label: z.enum(["home", "work"]).nullable(),
+    note: z
+      .string()
+      .nullable()
+      .transform((note) => note?.length ?? 0),
+    tags: z.array(z.string().nullable()),
+    title: z.string(),
+    // The input side of this pipe only accepts text.
+    code: z.string().pipe(z.string().nullable()),
+  });
+  const blank = { label: "", note: "", tags: ["a", ""], title: "", code: "" };
+  const expected = { source: null, label: null, note: 0, tags: ["a", null], title: "", code: "" };
+  assert.deepEqual(read(schema, { ...blank, source: "" }), expected);
+  assert.deepEqual(read(schema, blank), expected);
+  assert.deepEqual(paths(schema, { ...blank, source: "bad" }), [["source"]]);
+  // Whitespace is text. A missing field still needs its own default.
+  assert.equal(read(z.object({ note: z.string().nullable() }), { note: " " }).note, " ");
+  assert.deepEqual(paths(z.object({ source: url.nullable() }), {}), [["source"]]);
+  assert.deepEqual(paths(z.object({ source: url.optional() }), { source: "" }), [["source"]]);
+});
+
 test("repeated fields preserve order and errors include item indices", () => {
   const schema = z.object({
     labels: z
@@ -239,6 +264,14 @@ test("trusted inputs are validated and collisions fail even for empty or repeate
   ]);
   assert.deepEqual(paths(schema, { author: ["42", "7"] }, options), [["author"], ["title"]]);
   assert.throws(() => read(schema, {}, { extra: { role: "admin" } }), /role/);
+});
+
+test("nested trusted values bypass form decoding but still require validation", () => {
+  const schema = z.object({ author: z.object({ id: z.number().positive() }) });
+  const extra = { author: { id: 1 } };
+  assert.deepEqual(read(schema, {}, { extra }), extra);
+  assert.deepEqual(paths(schema, {}, { extra: { author: { id: 0 } } }), [["author", "id"]]);
+  assert.deepEqual(paths(schema, { author: "other" }, { extra }), [["author"]]);
 });
 
 test("trusted fields cannot disappear during property enumeration", () => {

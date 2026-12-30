@@ -2,7 +2,7 @@ import {
   type CacheTag,
   cacheTags,
   defineCacheTags,
-  gated,
+  guarded,
   revalidateTags,
   tag,
   updateTags,
@@ -64,12 +64,12 @@ tag(() => Promise.resolve("id"));
 
 declare function read(id: WorkspaceId, todo: number): Promise<{ title: string } | null>;
 declare function check(id: WorkspaceId): Promise<void>;
-export const guarded = gated(check, read);
-export const result: Promise<{ title: string } | null> = guarded(workspaceId, 42);
-void gated(() => {}, read)(workspaceId, 42);
+export const readTodo = guarded(check, read);
+export const result: Promise<{ title: string } | null> = readTodo(workspaceId, 42);
+void guarded(() => {}, read)(workspaceId, 42);
 // @ts-expect-error Guarding must not erase the second argument.
-void guarded(workspaceId);
+void readTodo(workspaceId);
 // @ts-expect-error The guard cannot change the query's parameters.
-gated((id: number) => void id, read);
+guarded((id: number) => void id, read);
 // @ts-expect-error A predicate cannot deny access by returning false.
-gated(() => false, read);
+guarded(() => false, read);

@@ -45,8 +45,7 @@ for (const entry of ["index", "client", "server"]) {
   const file = fromApp.resolve(specifier);
   assert.equal(realpathSync(file), realpathSync(resolve(target, `dist/${entry}.js`)));
   const source = readFileSync(file, "utf8");
-  // The client entry also exports shared helpers. Only the modules behind its
-  // client helpers have the directive.
+  // Only the modules behind the client helpers have the directive.
   assert.equal(source.includes('"use client"'), false);
   assert.equal(source.includes('import "server-only"'), entry === "server");
   assert.throws(() => fromApp.resolve(`nextjs-plus/dist/${entry}.js`), {

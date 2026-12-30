@@ -1,6 +1,6 @@
 import { expectTypeOf } from "vitest";
 import { z } from "zod";
-import { fail, ok, parseFormData, type ActionFailure, type ActionResult } from "nextjs-plus/server";
+import { fail, ok, parseFormData, type ActionFailure, type ActionResult } from "nextjs-plus";
 
 const schema = z.object({ id: z.string().brand<"TodoId">() });
 

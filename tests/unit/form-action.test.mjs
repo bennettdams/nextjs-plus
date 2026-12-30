@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import { z } from "zod";
-import { fail, defineFormAction, ok } from "nextjs-plus/server";
+import { fail, ok } from "nextjs-plus";
+import { defineFormAction } from "nextjs-plus/server";
 
 vi.mock("server-only", () => ({}));
 
@@ -34,6 +35,64 @@ test("invalid submissions return their errors without calling the handler", asyn
     fail.fields({ title: ["Enter a title."], hours: ["Enter hours."] }),
   );
   assert.equal(handler.mock.calls.length, 0);
+});
+
+test("the guard runs before the submission, locale and schema checks", async () => {
+  const denied = new Error("Forbidden");
+  const guard = vi.fn(async () => {
+    throw denied;
+  });
+  const locale = vi.fn(() => "de-DE");
+  const transform = vi.fn((title) => title);
+  const handler = vi.fn();
+  const save = defineFormAction(
+    schema.extend({ title: z.string().transform(transform) }),
+    { guard, locale },
+    handler,
+  );
+  assert.equal(guard.mock.calls.length, 0);
+  for (const form of [{}, submission(""), submission("Buy milk")]) {
+    await assert.rejects(save(null, form), (error) => error === denied);
+  }
+  assert.deepEqual(guard.mock.calls, [[], [], []]);
+  assert.equal(locale.mock.calls.length, 0);
+  assert.equal(transform.mock.calls.length, 0);
+  assert.equal(handler.mock.calls.length, 0);
+});
+
+test("the handler gets the current guard result, independent of submitted values", async () => {
+  let user = { id: "first" };
+  const save = defineFormAction(schema, { guard: async () => user }, ({ data, guard }) => {
+    assert.equal(guard, user);
+    return ok(data.title);
+  });
+  const form = submission(" Buy milk ");
+  form.set("guard", "forged");
+  assert.deepEqual(await save({ guard: "previous" }, form), ok("Buy milk"));
+  user = { id: "second" };
+  assert.deepEqual(await save(null, form), ok("Buy milk"));
+  assert.deepEqual(await save(null, submission("")), fail.fields({ title: ["Enter a title."] }));
+});
+
+test("a guard can return a failure without exposing other properties", async () => {
+  const handler = vi.fn();
+  const failure = fail.root("Open a workspace first.");
+  const guard = () => ({ ...failure, private: "server only" });
+  const save = defineFormAction(schema, { guard }, handler);
+  assert.deepEqual(await save(null, submission("")), failure);
+  assert.deepEqual(await save(null, submission("Buy milk")), failure);
+  assert.equal(handler.mock.calls.length, 0);
+});
+
+test("a guard can return nothing on success but cannot act as a predicate", async () => {
+  const handler = vi.fn(() => ok("saved"));
+  for (const value of [false, true, null]) {
+    const save = defineFormAction(schema, { guard: () => value }, handler);
+    await assert.rejects(save(null, submission("Buy milk")), TypeError);
+  }
+  assert.equal(handler.mock.calls.length, 0);
+  const save = defineFormAction(schema, { guard: () => {} }, handler);
+  assert.deepEqual(await save(null, submission("Buy milk")), ok("saved"));
 });
 
 test("the handler only receives the parsed submission and helpers", async () => {
@@ -113,6 +172,7 @@ test("unsupported schemas and options fail when the action is defined", () => {
   const handler = vi.fn();
   const nested = z.object({ title: z.object({ text: z.string() }) });
   assert.throws(() => defineFormAction(nested, handler), /Unsupported Zod schema/);
+  assert.throws(() => defineFormAction(schema, { guard: false }, handler), /guard/);
   assert.throws(
     () => defineFormAction(schema, { nativeNumbers: ["title"] }, handler),
     /nativeNumbers/,
@@ -136,6 +196,35 @@ test("a locale function is read again for every submission", async () => {
 test("a locale function that returns an unsupported locale throws", async () => {
   const save = defineFormAction(schema, { locale: () => "not a locale" }, vi.fn());
   await assert.rejects(save(null, submission("Buy milk")), RangeError);
+});
+
+test("a stale locale stops a localized number before validation or saving", async () => {
+  const transform = vi.fn((value) => value);
+  const estimates = z.object({ hours: z.array(z.number().transform(transform)) });
+  const handler = vi.fn(({ data }) => ok(data.hours));
+  const save = defineFormAction(estimates, { locale: async () => "en-US" }, handler);
+  const form = new globalThis.FormData();
+  form.append("hours", "1.234");
+  form.append("hours", "2");
+  const result = await save(null, form, "de-DE");
+  assert.equal(result.status, "error");
+  assert.deepEqual(result.issues[0].path, []);
+  assert.equal(transform.mock.calls.length, 0);
+  assert.equal(handler.mock.calls.length, 0);
+  assert.deepEqual(await save(result, form, "en-US"), ok([1.234, 2]));
+});
+
+test("a locale change leaves native numbers and empty or omitted numbers alone", async () => {
+  const save = defineFormAction(
+    schema,
+    { locale: () => "de-DE", nativeNumbers: ["priority"] },
+    ({ data }) => ok(data.priority),
+  );
+  const form = submission("Buy milk");
+  form.set("priority", "1.234");
+  assert.deepEqual(await save(null, form, "en-US"), ok(1.234));
+  form.set("hours", "");
+  assert.deepEqual(await save(null, form, "en-US"), ok(1.234));
 });
 
 test("a handler can return or throw without being async", async () => {
