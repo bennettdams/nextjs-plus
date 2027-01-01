@@ -1,5 +1,36 @@
 # nextjs-plus
 
+## 2.0.0
+
+### Major Changes
+
+- 8ceca86: Forms keep their values in React state. `useActionForm` holds the draft and sends it to your Server Action as one object, such as `{ id: "42", title: "Buy oat milk" }`. The todo ID stays in the draft, so the form needs no hidden input.
+
+  Pass the same Zod schema to both helpers. `useActionForm` validates the draft in the browser before it calls the Server Action. `defineFormAction` validates the draft again on the server and then calls your handler with the parsed data.
+
+  ```tsx
+  const form = useActionForm(renameSchema, renameTodo, {
+  	initialValues: { id, title },
+  	onSuccess: (saved, form) => form.reset({ id, title: saved.title }),
+  });
+
+  <form {...form.props}>
+  	<input {...form.fieldProps("title")} />
+  	<button>Save</button>
+  </form>;
+  ```
+
+  - When validation fails or the action returns a failure, users keep what they typed. A thrown error can replace the form with an error boundary and discard the draft.
+  - When users keep typing during a save, their newer edits stay on screen after the save finishes.
+  - After a save, the form shows the submitted values. To clear a create form, call `form.reset()` in `onSuccess`. To show what the server saved, pass a complete draft, as in `form.reset({ id, title: saved.title })`.
+  - `fieldProps` binds a required string to an input or a textarea. For checkboxes, dates, radio groups, and custom controls, spread `form.aria(key)` on the control and call `form.setValue(key, value)` when the control changes.
+  - `fail.at(["todos", 1, "title"], "Title already taken.")` shows an error on one field in a list. With `rowKey`, the error stays with its todo when users reorder or remove rows.
+  - `numberText({ locale: "de-DE" })` reads the text `1,5` as the number `1.5`. Call `.encode(1.5)` on the same schema to get `"1,5"` back.
+
+  If users can switch the number format in another tab, keep the original locale in the draft and compare it on the server before you save. The [locale check in Forms, section 5.4.4](https://github.com/bennettdams/nextjs-plus#544-check-the-number-format-when-the-locale-can-change) shows the schema and the action.
+
+  For code that reads `FormData` directly, use the standalone `parseFormData` and `formFields` helpers.
+
 ## 1.4.0
 
 ### Minor Changes
