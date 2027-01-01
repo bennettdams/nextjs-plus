@@ -1,6 +1,8 @@
-import { formFields } from "nextjs-plus";
+import { formFields, numberText } from "nextjs-plus";
 import { z } from "zod";
 import { labels } from "./filters";
+
+export const hoursText = numberText({ error: "Enter a number of hours." });
 
 export const todoSchema = z.object({
   title: z
@@ -11,17 +13,17 @@ export const todoSchema = z.object({
     })
     .max(100),
   label: z.enum(labels, "Choose a list."),
-  hours: z
-    .number("Enter a number of hours.")
-    .positive("Hours must be positive.")
-    .nullable()
-    .optional(),
+  hours: z.union(
+    [
+      z.literal("").transform(() => null),
+      hoursText.pipe(z.number().positive("Hours must be positive.")),
+    ],
+    "Enter a number of hours.",
+  ),
 });
 
-export const editSchema = todoSchema.extend({ id: z.uuid("Invalid todo ID.") });
-
 export const todoFields = formFields(todoSchema);
-export const todoOptions = { nativeNumbers: [todoFields.hours] };
+export const editSchema = todoSchema.extend({ id: z.uuid("Invalid todo ID.") });
 
 export const changeSchema = z.object({
   todoId: editSchema.shape.id,

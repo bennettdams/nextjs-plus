@@ -6,7 +6,7 @@ import { defineFormAction } from "nextjs-plus/server";
 import type { z } from "zod";
 import { getWorkspace } from "../workspace/store";
 import { refreshTodo } from "./refresh";
-import { editSchema, todoOptions, todoSchema } from "./todo-schema";
+import { editSchema, todoSchema } from "./todo-schema";
 
 const duplicateTitle = "This title is already in use.";
 
@@ -14,7 +14,7 @@ async function requireWorkspace() {
   return (await getWorkspace()) ?? fail.root("Open a workspace first.");
 }
 
-const options = { ...todoOptions, guard: requireWorkspace };
+const options = { guard: requireWorkspace };
 
 export const createTodo = defineFormAction(
   todoSchema,
@@ -48,7 +48,7 @@ function save(
   todo?: Workspace["todos"][number],
 ) {
   const authorId = workspace.userId;
-  const { title, label } = data;
+  const { title, label, hours } = data;
   if (
     workspace.todos.some(
       (item) => item.authorId === authorId && item !== todo && item.title === title,
@@ -58,7 +58,6 @@ function save(
   }
 
   const previousLabel = todo?.label;
-  const hours = data.hours ?? null;
   const saved = todo ?? {
     id: randomUUID(),
     authorId,

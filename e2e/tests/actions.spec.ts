@@ -176,25 +176,19 @@ test("the workspace form validates locally and protects the corrected draft whil
   await expect(page.getByText("Shared", { exact: true })).toBeVisible();
 });
 
-for (const javaScriptEnabled of [false, true]) {
-  test.describe(javaScriptEnabled ? "before hydration" : "without JavaScript", () => {
-    test.use({ javaScriptEnabled });
-    test("native actions show errors and accept a correction", async ({ page }) => {
-      if (javaScriptEnabled) await page.route("**/_next/static/**/*.js*", (route) => route.abort());
-      await page.goto("/workspace");
-      const name = page.getByLabel("Workspace name");
-      await name.fill(" X ");
-      const button = page.getByRole("button", { name: "Create workspace" });
-      await button.click();
-      await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-        "Use at least three characters.",
-      );
-      await name.fill("Shared");
-      await button.click();
-      await expect(page.getByRole("link", { name: "Open Shared" })).toBeVisible();
-    });
-  });
-}
+test("workspace validation accepts a correction", async ({ page }) => {
+  await page.goto("/workspace");
+  const name = page.getByLabel("Workspace name");
+  await name.fill(" X ");
+  const button = page.getByRole("button", { name: "Create workspace" });
+  await button.click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    "Use at least three characters.",
+  );
+  await name.fill("Shared");
+  await button.click();
+  await expect(page.getByRole("link", { name: "Open Shared" })).toBeVisible();
+});
 
 test("a rejected edit and a write in another workspace leave a warm detail intact", async ({
   page,

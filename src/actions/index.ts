@@ -16,7 +16,7 @@ export function ok<T>(data: T) {
   return { status: "success" as const, data };
 }
 
-function issue(path: PropertyKey[], message: unknown): Issue {
+function issue(path: readonly PropertyKey[], message: unknown): Issue {
   if (typeof message !== "string" || !message.trim()) {
     throw new TypeError("Expected a nonempty action error message");
   }
@@ -32,8 +32,12 @@ function failure([first, ...rest]: Issue[]): ActionFailure {
   return { status: "error", issues: [first, ...rest] };
 }
 
+export function failureAt(path: readonly PropertyKey[], message: string): ActionFailure {
+  return failure([issue(path, message)]);
+}
+
 function root(message: string): ActionFailure {
-  return failure([issue([], message)]);
+  return failureAt([], message);
 }
 
 function fields(

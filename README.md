@@ -114,7 +114,7 @@ Find **Buy milk** in a filtered list, rename it to **Buy oat milk**, and show th
 
 5. **[Forms](#5-forms)** · `nextjs-plus` · `nextjs-plus/server` · `nextjs-plus/client`
 
-   🧩 Validate a flat Zod schema in the browser and on the server, check access before server validation, and keep edits made during a save.
+   🧩 Use a Server Action with a form. Check the same schema in the browser and on the server, and keep edits in React state when validation fails or the action returns an error.
 
    💡 Rename **Buy milk** to **Buy oat milk**, show errors below the input, and disable **Save** while the request is pending.
 
@@ -153,17 +153,21 @@ Find **Buy milk** in a filtered list, rename it to **Buy oat milk**, and show th
    export function RenameForm({ id, title }: z.input<typeof renameSchema>) {
      // 🧩 Check the schema in the browser before calling the Server Action
      const form = useActionForm(renameSchema, renameTodo, {
-       // 💡 Confirm the rename
-       onSuccess: ({ title }) => toast.success(`Saved ${title}`),
+       initialValues: { id, title },
+       onSuccess: (saved, form) => {
+         // 🧩 Show the saved title
+         form.reset({ id, title: saved.title });
+         // 💡 Confirm the rename
+         toast.success(`Saved ${saved.title}`);
+       },
      });
 
      return (
        <form {...form.props}>
-         {/* 🧩 Submit the todo ID with the title */}
-         <input {...form.hiddenProps("id", id)} />
+         {/* 🧩 Bind the title to the draft */}
          <label>
            Title
-           <input {...form.fieldProps("title")} defaultValue={form.saved?.title ?? title} />
+           <input {...form.fieldProps("title")} />
          </label>
          <p id={form.errorId("title")}>{form.fieldError("title")}</p>
          <p role="alert">{form.rootErrors.join(" ")}</p>
@@ -199,6 +203,26 @@ Find **Buy milk** in a filtered list, rename it to **Buy oat milk**, and show th
    }
    ```
 
+7. **[FormData](#7-formdata)** · `nextjs-plus`
+
+   🧩 Use `formFields` for typed HTML names and `parseFormData` to validate a browser submission against a flat Zod schema.
+
+   💡 Read the same rename from a request that sends the ID and title as text.
+
+   ```ts
+   // 🧩 Get the field names from the shared schema
+   const fields = formFields(renameSchema);
+
+   // 💡 Send the new title for todo 42
+   const body = new FormData();
+   body.set(fields.id, "42");
+   body.set(fields.title, "  Buy oat milk  ");
+
+   // 🧩 Trim and validate the title
+   const result = parseFormData(renameSchema, body);
+   if (result.success) console.log(result.data.title); // "Buy oat milk"
+   ```
+
 ## Table of contents
 
 - [TL;DR](#tldr)
@@ -212,6 +236,7 @@ Find **Buy milk** in a filtered list, rename it to **Buy oat milk**, and show th
   4. [Server Actions](#4-server-actions)
   5. [Forms](#5-forms)
   6. [Cache helpers](#6-cache-helpers)
+  7. [FormData](#7-formdata)
 - [Development](#development)
 - [Roadmap](#roadmap)
 - [Design principles](#design-principles)
@@ -246,11 +271,11 @@ export default config;
 
 ### Choose an import
 
-| Import               | Use it in                                             | Helpers                                                                   |
-| -------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------- |
-| `nextjs-plus`        | Server and client code                                | Search params, typed routes, [form data](#56-form-data), `ok`, and `fail` |
-| `nextjs-plus/server` | Server Components, Server Actions, and Route Handlers | `defineFormAction` and cache helpers                                      |
-| `nextjs-plus/client` | Client Components                                     | URL state, `withCallbacks`, and `useActionForm`                           |
+| Import               | Use it in                                             | Helpers                                                                              |
+| -------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `nextjs-plus`        | Server and client code                                | Search params, typed routes, `numberText`, [FormData](#7-formdata), `ok`, and `fail` |
+| `nextjs-plus/server` | Server Components, Server Actions, and Route Handlers | `defineFormAction` and cache helpers                                                 |
+| `nextjs-plus/client` | Client Components                                     | URL state, `withCallbacks`, and `useActionForm`                                      |
 
 Each helper has one import path. A Server Action that validates a form imports `defineFormAction` from `nextjs-plus/server` and `ok` from `nextjs-plus`.
 If a Client Component imports `nextjs-plus/server`, the build fails. This keeps server code out of the browser.
@@ -714,7 +739,9 @@ For [Forms](#5-forms), pass callbacks directly to `useActionForm`.
 
 ### 5. Forms
 
-Use `defineFormAction` on the server and `useActionForm` in the browser to build the title editor for **Buy milk**.
+Use `useActionForm` to keep the draft in React state and `defineFormAction` to validate and save it on the server.
+
+Start with the title editor for **Buy milk**.
 Share one schema between the editor and the Server Action. The ID matches the [route parameter](#22-path-parameters) `"42"`. The title must contain text after trimming.
 
 ```ts
@@ -728,17 +755,17 @@ export const renameSchema = z.object({
 });
 ```
 
-The form checks this schema twice:
+Both helpers use the same synchronous schema.
 
 1. When the user submits, `useActionForm` checks it in the browser. If a value is invalid, the user sees the error immediately and the Server Action isn't called.
-2. If the browser check passes, `defineFormAction` checks the submitted `FormData` again on the server. It returns any Zod errors to the form, so you only write the code that saves valid data.
+2. If the browser check passes, `defineFormAction` checks the original draft again on the server. It returns any Zod errors to the form, so you only write the code that saves valid data.
 
 `useActionForm` also accepts `onSuccess` and `onError` directly, so you can skip `withCallbacks`.
 
 #### 5.1 Validate and save on the server
 
 Anyone can send a request to a Server Action without using your form.
-For that reason, `defineFormAction` checks the submitted `FormData` even if the browser already validated it.
+The exported action takes one argument, such as `renameTodo({ id: "42", title: "Buy oat milk" })`.
 The guard checks workspace access first. The handler receives the workspace, the trimmed title, and the todo ID.
 
 ```ts
@@ -808,23 +835,26 @@ type Props = z.input<typeof renameSchema>;
 export function RenameForm({ id, title }: Props) {
   // 🧩 Check the schema in the browser before calling the Server Action
   const form = useActionForm(renameSchema, renameTodo, {
-    // 💡 Show a notice after a successful rename
-    onSuccess: ({ title }) => toast.success(`Saved ${title}`),
+    initialValues: { id, title },
+    onSuccess: (saved, form) => {
+      // 🧩 Show the trimmed title and use it for later resets
+      form.reset({ id, title: saved.title });
+      // 💡 Show a notice after a successful rename
+      toast.success(`Saved ${saved.title}`);
+    },
   });
 
   return (
     <form {...form.props}>
-      {/* 🧩 Submit the todo ID with the title */}
-      <input {...form.hiddenProps("id", id)} />
       <label>
         Title
         {/* 🧩 Connect the input to its error message */}
-        <input {...form.fieldProps("title")} defaultValue={form.saved?.title ?? title} />
+        <input {...form.fieldProps("title")} />
       </label>
       <p id={form.errorId("title")} aria-live="polite">
         {form.fieldErrors("title").join(" ")}
       </p>
-      {/* 🧩 Show errors for the hidden ID and the whole form */}
+      {/* 🧩 Show errors for the ID and the whole form */}
       <p role="alert">{form.rootErrors.join(" ")}</p>
       <button disabled={form.isPending}>{form.isPending ? "Saving…" : "Save"}</button>
       <button type="reset">Reset</button>
@@ -833,13 +863,21 @@ export function RenameForm({ id, title }: Props) {
 }
 ```
 
-Pass the Server Action directly to the hook. The browser submits the ID with the title.
-`form.hiddenProps("id", id)` sets the input's type, name, and value. It writes numbers and dates in the format that the server reads. TypeScript rejects an unknown field name or a number for this string ID.
-The handler receives both values in `data` after validation.
+The hook reads `initialValues` once. The ID stays in the draft even though only the title has an input.
+When switching todos, render `<RenameForm key={todo.id} {...todo} />` to start a new draft.
+
+Refreshing the same todo leaves the draft alone, even if nobody has edited it. If someone else changed the title, saving the old draft could overwrite their change.
+To reload the editor on every new server revision, use a key such as `key={todo.id + ":" + todo.version}`. Changing the key discards unsaved edits. If you need to preserve them, keep the ID as the key and check the version in the same database write that saves the title.
+
+After hydration, the form keeps entered values when validation fails or the action returns a failure.
+If the action throws, React can replace the form with an error boundary and discard the draft.
+
+Keep the validation rules and message language stable while the user edits. Changing the schema leaves visible messages unchanged until the next validation.
+To start over when the language changes, use `key={todo.id + ":" + locale}`. This discards unsaved edits too.
 
 #### 5.3 Validation and access
 
-Users can change hidden inputs. Check that the signed-in user can edit the submitted todo, as `saveTitle` does above.
+Treat every value from the client as untrusted. Check ownership on the server, as `saveTitle` does above.
 Read the user ID from the session on the server.
 
 Pass the same schema to `defineFormAction` and `useActionForm`. If the two differ, the browser could accept a value that the server rejects.
@@ -848,14 +886,14 @@ For example, if the action expects a string for `title`, the hook rejects a sche
 The server schema can declare additional optional fields.
 
 TypeScript can't distinguish rules such as `z.string().min(1)` and `z.string().min(3)`. Sharing the schema keeps those rules in sync.
-The check uses the inferred type of a `defineFormAction` action. For a handwritten Server Action, declare both parameters explicitly, as in `(previous: unknown, form: FormData)`.
+The check uses the inferred type of a `defineFormAction` action. For a handwritten Server Action, declare one parameter, as in `(draft: z.input<typeof renameSchema>)`, and validate the draft yourself.
 `withCallbacks` keeps the check, but an explicit `Promise<…>` return type turns it off.
 
-Use `defineFormAction(schema, handler)` for the defaults. Pass `guard`, [`locale` or `nativeNumbers`](#562-number-formats) between the schema and the handler with `defineFormAction(schema, options, handler)`.
+Use `defineFormAction(schema, handler)` for the defaults. To check access first, use `defineFormAction(schema, { guard }, handler)`.
 
 The handler doesn't have to be `async`. It can return the result of `ok` or `fail` directly.
 
-On each server call, `defineFormAction` calls `guard()` without arguments before it reads the locale or the submitted fields.
+On each server call, `defineFormAction` calls `guard()` without arguments before validating the draft, even for malformed requests.
 The guard can be synchronous or asynchronous. TypeScript infers the handler's `guard` from the value the guard returns.
 
 - Return the signed-in user or workspace to use it in the handler. A guard that only checks access can return nothing on success.
@@ -872,7 +910,7 @@ Use `fail.root` for problems that the user can't fix in a field, such as a missi
 
 #### 5.4 Validation and messages
 
-`form.props` turns off the browser's validation popups, because they would appear instead of your own messages. The hook uses the same [field rules](#561-field-rules) and Zod messages as the server.
+`form.props` turns off the browser's validation popups, because they would appear instead of your own messages. The hook validates the draft with Zod and sends the original input to the action. If the schema converts hours into minutes, the browser sends `"2"` and the handler receives `120`.
 
 Errors appear when the user leaves a field, and for all fields on submit.
 While an error is visible, it updates as the user types.
@@ -882,24 +920,25 @@ After a failed submit, the hook focuses the first field on the page that the use
 A server error leaves the focus alone if the user has edited the form or moved to another control during the save.
 If no invalid field can take focus, the page scrolls to the first message in an element with an `errorId`. Errors for the whole form don't move the focus, so announce `rootErrors` with `role="alert"`.
 
-| API                        | What it does                                                                                                                                                 |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `props`                    | Connects the `<form>` to the hook. Sets the action, event handlers, and `noValidate`.                                                                        |
-| `fields`                   | Typed field names for the `name` attribute. Use them for a control that sets its own ARIA attributes.                                                        |
-| `fieldProps(name, props?)` | Connects an input to its error, so a screen reader can announce it. Sets `name`, `aria-invalid`, and `aria-describedby`. Merges your own `aria-describedby`. |
-| `hiddenProps(name, value)` | Submits a value the user doesn't edit, such as an ID. Sets `type="hidden"`, `name`, and the submitted text for a scalar value.                               |
-| `validateField(name)`      | Checks a field after a custom control changes. See [Custom controls](#541-custom-controls).                                                                  |
-| `errorId(name)`            | The ID for the field's error element. `fieldProps` points to this ID.                                                                                        |
-| `fieldError(name)`         | The first visible error, or `undefined`. Use it to show one message at a time.                                                                               |
-| `fieldErrors(name)`        | All visible errors for the field. Use it to list everything the user has to fix.                                                                             |
-| `rootErrors`               | Errors that have no visible field to appear next to. These are errors for the whole form, unknown fields, and fields without a visible control.              |
+| API                             | What it does                                                                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `props`                         | Connects the form ref and its submit, reset, and input handlers. Sets `noValidate`.                                                        |
+| `values`                        | The current draft, typed as `z.input<typeof schema>`.                                                                                      |
+| `setValue(key, valueOrUpdater)` | Updates one top-level value. Return a new object or array when editing nested data.                                                        |
+| `fieldProps(key, props?)`       | Binds a required string to an input or textarea. Supplies the name, value, change handler and `aria` props.                                |
+| `aria(path, props?)`            | Connects blur validation, `aria-invalid` and `aria-describedby`. Pass an existing `aria-describedby` to keep help text alongside an error. |
+| `errorId(path)`                 | The ID to put on the field's error element.                                                                                                |
+| `fieldError(path)`              | The first visible message, or `undefined`.                                                                                                 |
+| `fieldErrors(path)`             | All visible messages for the field.                                                                                                        |
+| `rootErrors`                    | Whole-form messages and errors without a matching field or parent error element.                                                           |
 
-Use `hiddenProps` with a string, number, boolean, or `Date` that matches the schema input before any transforms.
-Nullable fields also accept `null`. `NaN`, infinite numbers, and invalid dates throw a `TypeError`.
-After hydration, if a field has only hidden inputs or no control in the form, its errors also appear in `rootErrors`.
-For example, the user sees "Invalid todo ID." if the form leaves out the ID input.
-If the page has an element with the field's `errorId`, the errors appear only there. This also covers custom widgets that submit a hidden input.
-If a visible `<input>`, `<select>`, or `<textarea>` shares the name, the errors stay next to that control. Buttons don't count as visible controls here.
+Use a string for a top-level key. A dot in a key is literal. Use a tuple such as `["todos", 1, "title"]` for a nested path. TypeScript checks paths up to ten segments deep.
+If a single control edits a list, use `form.aria("tags")` and render `form.fieldErrors("tags")` in an element with `id={form.errorId("tags")}`.
+Leaving the control validates the items too. An error for `["tags", 0]` appears at its own error element if present, then at the closest parent with an error element. If neither exists, it appears in `rootErrors`.
+
+Keep the error element mounted when a child component collapses a section. If the element mounts only when the child opens, the summary can repeat the message until the form renders again.
+
+A field error from the server clears when the user changes the rejected value. A whole-form error stays until reset or another submission.
 
 To split a long form into components, pass `form` as a prop and type it with `ActionForm`. The field names stay checked in each component.
 
@@ -924,301 +963,255 @@ export function TitleField({ form }: Props) {
 }
 ```
 
-Server errors for a field stay until the user edits that field.
-For number fields, pass the same [`locale` and `nativeNumbers`](#562-number-formats) here and on the server.
+##### 5.4.1 Custom controls and lists
 
-##### 5.4.1 Custom controls
+Your app decides what clearing a text field means. If clearing a note should delete it, keep the draft as text and convert `""` to `null` in the shared schema.
+Start with `initialValues: { note: savedNote ?? "" }` and use `form.fieldProps("note")`. The save function receives a string or `null`.
 
-A slider or picker often keeps its value in React state and submits it through a hidden input.
-The browser fires no event when React updates that input, so call `validateField` when the user changes the control.
-This example adds a slider for the hours in [`estimateSchema`](#562-number-formats).
+```ts
+// 💡 Treat a blank note as a request to delete it
+const noteSchema = z.object({ note: z.string().transform((text) => text || null) });
+```
+
+If the draft itself allows `undefined` or `null`, use `aria` and `setValue` to choose what the draft stores.
+For `note: z.string().optional()`, this example displays a missing note as empty text and stores `undefined` when the user clears it. For `z.string().nullable()`, use `null` instead.
 
 ```tsx
-import { useState } from "react";
-import type { ActionForm } from "nextjs-plus/client";
-import type { estimateTodo } from "./estimate-action";
-import type { estimateSchema } from "./estimate-schema";
-import { Slider } from "./slider";
+<>
+  {/* 🧩 Connect the optional note to its error message */}
+  <label>
+    Note
+    <input
+      {...form.aria("note")}
+      value={form.values.note ?? ""}
+      onChange={(event) => form.setValue("note", event.currentTarget.value || undefined)}
+    />
+  </label>
+  <p id={form.errorId("note")}>{form.fieldError("note")}</p>
+</>
+```
 
-type Props = { form: ActionForm<typeof estimateSchema, typeof estimateTodo> };
+For radio buttons, give the group a shared name and each choice a fixed `value`. Set `checked` from the draft.
+For a string enum such as `z.enum(["home", "work"])`, use `form.aria("list")` and call `form.setValue("list", list)` when the user selects a list.
+The [controls example](examples/todo-app/app/%28e2e%29/form-controls/controls.tsx) shows the radio group and a boolean checkbox.
 
-export function HoursField({ form }: Props) {
-  const [hours, setHours] = useState<number | null>(null);
-  // 🧩 Connect the slider to its error message
-  const { name, ...aria } = form.fieldProps("hours");
+Bind a slider to `form.values.rating`. Start with `null` for an unanswered rating so that zero remains a valid choice.
+The [custom control example](examples/todo-app/app/%28e2e%29/rating/form.tsx) handles keyboard input and forwards the accessibility props to the slider.
 
-  function change(value: number) {
-    // 💡 Show the new value
-    setHours(value);
-    // 🧩 Check it once React has updated the hidden input
-    form.validateField(name);
-  }
+```tsx
+<>
+  {/* 🧩 Connect the rating and its message to the draft */}
+  <Rating
+    {...form.aria("rating")}
+    value={form.values.rating}
+    onChange={(rating) => form.setValue("rating", rating)}
+  />
+  <p id={form.errorId("rating")}>{form.fieldError("rating")}</p>
+</>
+```
 
-  return (
-    <>
-      {/* 💡 Pass the ARIA attributes to the element that takes focus */}
-      <Slider {...aria} aria-label="Hours" value={hours ?? 0} onChange={change} />
-      {/* 🧩 Submit the hours only after the user has chosen them */}
-      {hours !== null && <input {...form.hiddenProps("hours", hours)} />}
-      <p id={form.errorId("hours")}>{form.fieldError("hours")}</p>
-    </>
-  );
+For editable lists, give each row a stable, unique ID. Use it as the React key and in `rowKey`.
+In the [batch editor](examples/todo-app/app/%28e2e%29/todo-batch/page.tsx), start with **Buy milk** and enter **Buy bread** in the second row.
+
+```tsx
+// 🧩 Keep errors with their todos when the list changes
+const form = useActionForm(batchSchema, saveBatch, {
+  initialValues,
+  rowKey: { todos: (todo) => todo.id },
+});
+
+// 💡 Remove the selected todo
+function removeTodo(id: string) {
+  form.setValue("todos", (rows) => rows.filter((row) => row.id !== id));
 }
 ```
 
-Select **Save** without choosing the hours. The slider takes focus and "Enter a number of hours." appears. Move the slider and the message disappears, even if the user picks `0`.
+The [example action](examples/todo-app/app/%28e2e%29/todo-batch/actions.ts) simulates a conflict with another todo named **Buy bread**. It returns `fail.at(["todos", 1, "title"], "Title already taken.")`.
+If you remove **Buy milk** while saving, the message follows **Buy bread** to the first row. Changing the priority keeps the message. Editing the title clears it.
+Use `rowKey` only for array fields. Without it, array paths refer to positions. Duplicate keys throw.
 
-Call `validateField` in the same event handler as your state update, and only for changes by the user.
-It shows the field's errors, clears its server errors, and keeps newer edits if a save is running.
-The hook finds the control to focus through `aria-describedby`, so the attribute must be on the focusable element. For a Radix slider, that's the `Thumb`.
-Radix doesn't call `onValueChange` when the user selects the value it already shows. Handle `onPointerDown` too if the first position is a valid choice.
+##### 5.4.2 Switch between different sets of fields
 
-#### 5.5 Submission and reset
-
-`form.isPending` is `true` while the action runs. Extra submits during that time are ignored, so a double click saves only once.
-
-| Property      | Holds                                                                                                            |
-| ------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `form.result` | The result of the current submission, or `null`. Use it for a status message that disappears on the next submit. |
-| `form.saved`  | The data from the last `ok(data)`, even if a later save fails. Starts `undefined`. Use it for default values.    |
-
-After a form action finishes, React resets inputs that use `defaultValue`, even if the action returned an error. The user would have to type everything again.
-After hydration, `useActionForm` automatically keeps the values the user entered if client validation fails or the Server Action returns an error.
-The server doesn't need to send the input back.
-
-After a successful save, `form.saved?.title ?? title` makes **Buy oat milk** the new default.
-**Reset** now restores that title. For a creation form, keep the defaults empty.
-
-If the user edits the form during a save, the hook skips the automatic reset to keep the newer edits.
-Use `onSuccess` to confirm the save and `onReset` to reset controls that keep their values in React state.
-The [rating example](examples/todo-app/app/%28e2e%29/rating/form.tsx) passes `onReset: () => setRating(null)` to `useActionForm`.
-If the user changes the rating from 7 to 8 while saving 7, `onSuccess` still runs. The hook skips `onReset`, so the slider stays at 8.
-
-If a custom control dispatches an `input` event to sync its own state after a save, stop that event from bubbling to the form.
-Let events for user edits reach the form.
-
-If the editor can switch between records, give it a `key` such as `key={todo.id}`. Otherwise, the title you saved for one todo can appear in the editor for the next one.
-See the [todo app's form](examples/todo-app/app/todos/todo-form.tsx) for an editor that also handles labels and estimated hours.
-
-Calling `form.reset()` or pressing a reset button also runs `onReset` and clears messages. A reset doesn't cancel a save that is already running.
-
-#### 5.6 Form data
-
-A browser submits text and files, so `2.5` arrives as the string `"2.5"` and a checked box as `"on"`.
-`defineFormAction` and `useActionForm` turn them into the types in your schema before Zod checks them. Your handler gets the number `2.5` and the boolean `true`.
-Both follow the rules below, so the browser and the server agree on every value.
-
-##### 5.6.1 Field rules
-
-Use a flat `z.object` with synchronous fields. TypeScript flags unsupported inputs such as nested objects, unions, and arrays of objects.
-The decoder also checks at runtime and throws a `TypeError` that names the field.
-A transform can still turn a supported input into an object because the decoder reads the input side of the schema.
-
-| Input         | Result                                                                                                                                |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Missing field | Zod applies the field's `optional` or `default` rule.                                                                                 |
-| Empty text    | Becomes `null` if the field is nullable. Otherwise, strings stay `""` and other types count as missing.                               |
-| Repeated name | Arrays keep every value. A non-array field fails, so no value is dropped without an error.                                            |
-| Checkbox      | `on` and `true` mean checked. An unchecked box sends nothing, so use `z.boolean().default(false)`.                                    |
-| Number        | Uses [URL number rules](#13-field-types), unless you set `locale`.                                                                    |
-| Date          | Use `z.iso.date()` for `<input type="date">`, which submits a day without a time. `z.date()` needs a full timestamp with a time zone. |
-| File          | `z.file()` keeps any file with a name. An empty file without a name counts as missing.                                                |
-
-For optional text such as a link, use `z.url().nullable().default(null)`. The handler gets `null` if the user leaves the input blank or the form doesn't render it.
-With `z.url().optional()`, a blank input still fails, because the browser submits `""`.
-
-For a group of checkboxes, use an array so you keep every checked value.
-For example, the [list filters](#1-search-params) can reuse the `label` schema for both checkboxes.
+If a todo can use an existing list or create a new one, put both choices under a single field.
+Top-level bindings such as `fieldProps` and `setValue` accept only keys shared by every variant of a root union.
+Nesting the union lets you replace the whole choice, so a previous ID cannot stay in the draft when the user types a name.
 
 ```ts
-import { z } from "zod";
-import { label } from "./filters";
-
-// 💡 Allow any number of selected labels
-const labelsSchema = z.object({ labels: z.array(label).default([]) });
-// Checking both boxes gives the handler { labels: ["home", "work"] }
-```
-
-If one value can't be converted, the other fields are still checked, so the user can fix everything at once. Errors follow the order of the fields in the schema.
-For example, a blank title and `abc` for hours produce both errors in one submission.
-Rules for the whole object, such as a `refine` that compares two fields, wait until every value converts.
-Rules for a whole array wait until all of its items convert.
-Otherwise, the user could see an error about a value that the form couldn't read.
-For malformed numbers, dates, and booleans, the field's Zod message takes priority.
-With `z.number("Enter a number of hours.").optional()`, the user sees "Enter a number of hours." once.
-
-Fields that the schema doesn't declare are ignored, so extra fields in a request never reach your handler.
-Use plain field names. Line breaks and `%` in a name can change during upload.
-
-##### 5.6.2 Number formats
-
-By default, forms accept numbers with a dot, such as `2.5`. In Germany, people write `2,5`, and the form would reject it.
-Set `locale` if users type numbers into a text input in their own format.
-
-A form with a `locale` can also contain an `<input type="number">`. The browser may show `2,5` in that input, but it always submits `2.5`.
-Read as German, that dot separates thousands. The form would reject `2.5` and turn `1.234` into `1234`.
-List these fields in `nativeNumbers`, so the dot stays a decimal point. Without a `locale`, you don't need `nativeNumbers`.
-
-Set these options on both `defineFormAction` and `useActionForm`. `parseFormData` accepts them too.
-
-| Option          | What it does                                                                                             |
-| --------------- | -------------------------------------------------------------------------------------------------------- |
-| `locale`        | Reads numbers in a local format. With `"de-DE"`, `"2,5"` means `2.5`.                                    |
-| `nativeNumbers` | Ignores `locale` for the fields you list, such as `["hours"]`. Use it for every `<input type="number">`. |
-
-Define the options once, next to the schema, and pass them to both helpers.
-TypeScript reports an error if `nativeNumbers` differs between the form and an action from `defineFormAction`. It can't compare locales.
-If the locales differ, the browser and the server can read different numbers from the same text without an error.
-For example, `"1.234"` means `1.234` by default and `1234` with `locale: "de-DE"`.
-Add `as const` if a shared object contains `nativeNumbers`, so TypeScript keeps the field names.
-
-```ts
-// app/todos/estimate-schema.ts
-import { z } from "zod";
-import { renameSchema } from "./rename-schema";
-
-// 💡 Add the estimated hours to the title editor
-export const estimateSchema = renameSchema.extend({
-  hours: z.number("Enter a number of hours."),
+// 💡 Choose an existing list or name a new one
+const listSchema = z.object({
+  list: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("existing"), id: z.string() }),
+    z.object({ kind: z.literal("new"), name: z.string().min(1) }),
+  ]),
 });
 
-// 🧩 Read hours such as "2,5" the same way in the browser and on the server
-export const estimateOptions = { locale: "de-DE" };
+// 🧩 Start with the existing list
+const form = useActionForm(listSchema, saveList, {
+  initialValues: { list: { kind: "existing", id: "42" } },
+});
+
+// 🧩 Replace the selection when the user types a new list name
+function changeName(name: string) {
+  form.setValue("list", { kind: "new", name });
+}
+```
+
+Connect the name input with `form.aria(["list", "name"])`.
+
+##### 5.4.3 Number text and browser values
+
+Keep unfinished numbers such as `-` or `1,` as strings. Use `inputMode="decimal"` on a text input and convert the value in the shared schema.
+
+```ts
+import { numberText } from "nextjs-plus";
+import { z } from "zod";
+
+// 🧩 Read 2,5 as 2.5 and reject incomplete numbers
+const estimateSchema = z.object({
+  hours: numberText({ locale: "de-DE", error: "Enter hours." }),
+});
+```
+
+By default, `numberText()` accepts a dot as the decimal separator. Use `.pipe(z.number().positive())` to require a positive result.
+Use the same schema to turn a saved number back into editable text. For example, `estimateSchema.shape.hours.encode(1.5)` returns `"1,5"`. It also writes small numbers like `0.0000001` without exponents.
+
+Adding a named input doesn't add a draft field. Disabling or removing a control leaves its draft value intact.
+If a widget writes to an input bound with `fieldProps`, dispatch a bubbling `input` event or call `setValue` with the new text.
+If the widget changes the text silently, the hook can detect a mismatch when you edit another field, leave a field, or submit.
+Once detected, the mismatch blocks submission until you edit that field or reset the form.
+Unfinished text in a number or date input, such as `-`, also blocks submission. The browser's message appears until the user completes or clears the field, unless your schema already reports an error for it. To clear just that input, call `form.setValue("days", "")`.
+Firefox restores typed text after a reload. The hook keeps it for controls bound with `fieldProps` and resets custom controls to the draft.
+The browser can display a value differently, for example without the line breaks in a single-line input. The hook preserves the original value in the draft.
+Custom controls must call `setValue`. For example, read `event.currentTarget.checked` for a checkbox and `event.currentTarget.files?.[0] ?? null` for a single file.
+
+##### 5.4.4 Check the number format when the locale can change
+
+If the browser and server always use the same fixed number format, you can skip this check.
+If the user can change formats, your app needs to send the original locale and check it on the server.
+
+A user opens an English editor and types `1.234`. In another tab they switch to German, where the same text means `1234`.
+Keep the locale that the editor started with in the draft. Parse the text with that locale and compare it with the current setting on the server before writing anything.
+
+```ts
+// estimate/schema.ts
+import { numberText } from "nextjs-plus";
+import { z } from "zod";
+
+// 🧩 Use the submitted locale to select the decimal separator
+function hoursSchema<L extends "de-DE" | "en-US">(locale: L) {
+  return z.object({ locale: z.literal(locale), hours: numberText({ locale }) });
+}
+
+// 💡 Allow only the formats the editor offers
+export const estimateSchema = z.discriminatedUnion("locale", [
+  hoursSchema("de-DE"),
+  hoursSchema("en-US"),
+]);
 ```
 
 ```ts
-// app/todos/estimate-action.ts
+// estimate/actions.ts
 "use server";
 
 import { ok } from "nextjs-plus";
 import { defineFormAction } from "nextjs-plus/server";
-import { saveEstimate } from "./estimate-store";
-import { estimateOptions, estimateSchema } from "./estimate-schema";
+import { getUserLocale } from "./locale";
+import { estimateSchema } from "./schema";
 
-// 🧩 Pass the shared options before the handler
-export const estimateTodo = defineFormAction(
+// 🧩 Read the current locale on every submission
+export const saveEstimate = defineFormAction(
   estimateSchema,
-  estimateOptions,
-  async ({ data, fail }) => {
-    // 💡 Check ownership and save the title and hours
-    const saved = await saveEstimate(data);
+  { guard: getUserLocale },
+  ({ data, guard, fail }) => {
+    // 💡 Ask the user to check the number before accepting a new format
+    if (data.locale !== guard) return fail.root("Your number format changed. Check your hours.");
 
-    // 🧩 Return the result to the editor
-    if (!saved) return fail.root("Todo unavailable.");
-    return ok({ title: saved.title, hours: saved.hours });
+    // 🧩 Return the checked estimate
+    return ok(data);
   },
 );
 ```
 
 ```tsx
-// 🧩 Pass the same options to the hook in the editor
-const form = useActionForm(estimateSchema, estimateTodo, estimateOptions);
-```
+// estimate/form.tsx
+"use client";
 
-The todo app shares [`todoOptions`](examples/todo-app/app/todos/todo-schema.ts) this way.
+import { useActionForm } from "nextjs-plus/client";
+import { saveEstimate } from "./actions";
+import { estimateSchema } from "./schema";
 
-##### 5.6.3 User locale
-
-One user may type `2,5` and another `2.5`. A fixed locale would reject one of them or read a wrong number.
-If each user chooses a locale, read it on the server. For example, keep it in a cookie.
-
-```ts
-// app/user-locale.ts
-import { cookies } from "next/headers";
-
-// 💡 List the locales your app supports
-const locales = ["en-US", "de-DE"];
-
-// 💡 Read the user's setting and ignore unknown values
-export async function getUserLocale() {
-  const locale = (await cookies()).get("locale")?.value ?? "";
-  return locales.includes(locale) ? locale : "en-US";
+// 💡 Pass the locale that the server read when it opened the editor
+export function EstimateForm({ locale }: { locale: "de-DE" | "en-US" }) {
+  // 🧩 Keep the original format with the typed text
+  const form = useActionForm(estimateSchema, saveEstimate, {
+    initialValues: { locale, hours: "" },
+  });
+  return (
+    <form {...form.props}>
+      {/* 🧩 Show a field error or a change to the user's number format */}
+      <label>
+        Hours <input inputMode="decimal" {...form.fieldProps("hours")} />
+      </label>
+      <p id={form.errorId("hours")}>{form.fieldError("hours")}</p>
+      <p role="alert">{form.rootErrors.join(" ")}</p>
+      <button>Check hours</button>
+    </form>
+  );
 }
 ```
 
-Pass the function to `defineFormAction` instead of a fixed locale. It runs for each submission.
+The example app [reads the locale](examples/todo-app/app/%28e2e%29/estimate/locale.ts) on the server. Its [editor](examples/todo-app/app/%28e2e%29/estimate/form.tsx) lets the user update the format and review the original text before submitting again.
 
-```ts
-// 🧩 Read the user's locale again for each submission
-export const estimateTodo = defineFormAction(
-  estimateSchema,
-  { locale: getUserLocale },
-  async ({ data, fail }) => {
-    // 💡 Save the title and hours as before
-  },
-);
-```
+#### 5.5 Submission and reset
 
-The browser has to read numbers the same way. Call `getUserLocale` in a Server Component too, and pass the result to the form as a prop.
+| API                     | What it does                                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `submitter(button)`     | Overrides values for one submission before validation. Handle `null` when no button triggered the submission.       |
+| `isPending`             | Tracks the transition while the action and its callbacks run. The hook ignores repeat submissions during a save.    |
+| `result`                | The latest action result, initially `null`. A new attempt or manual reset clears it.                                |
+| `saved`                 | Data from the last successful action, initially `undefined`. Failures and resets preserve it.                       |
+| `onSuccess(data, form)` | Runs after a successful save. Call `form.reset` to [choose what the form shows next](#551-after-a-successful-save). |
+| `onError(failure)`      | Runs after the action returns a failure. Local validation errors skip it.                                           |
+| `reset()`               | Restores defaults and clears feedback, just like a reset button.                                                    |
+| `onReset()`             | Runs whenever the visible draft resets, including from `onSuccess`. Use it to clear a file picker or close a panel. |
+
+A normal submit button or Enter submits the latest draft. If you call `setValue` and submit in the same event handler, the action receives the updated value.
+
+The hook records server errors before calling `onError`, so messages can appear while the callback waits.
+If `onError` clears a field with `setValue` before its first `await`, the server message stays visible and the field can still receive focus.
+In `onSuccess`, a synchronous `setValue` also lets the callback reset the draft. After an `await`, the hook treats `setValue` as a new edit.
+
+A `submitter` override leaves `form.values` unchanged. For example, if **Preview** fails, **Save** still uses the original intent.
+A successful **Preview** counts as a success just like **Save**. Unless you call `form.reset` in `onSuccess`, the previewed draft becomes the new default for **Reset**. To preview without changing the defaults, use a separate `type="button"` that reads `form.values` without submitting.
+
+##### 5.5.1 After a successful save
+
+Choose what the form shows next by calling `form.reset` in `onSuccess`. Use the `form` argument of the callback, not the value returned by the hook.
+
+| Form                | In `onSuccess`                           | What the user sees                           |
+| ------------------- | ---------------------------------------- | -------------------------------------------- |
+| Create a todo       | `form.reset()`                           | The previous defaults, such as empty fields. |
+| Rename a todo       | `form.reset({ id, title: saved.title })` | The title returned by the Server Action.     |
+| Keep the draft open | No call                                  | The submitted values.                        |
 
 ```tsx
-// 🧩 Read numbers in the browser with the same locale
-const form = useActionForm(estimateSchema, estimateTodo, { locale });
+// 🧩 Clear the form for the next todo
+const form = useActionForm(todoSchema, createTodo, {
+  initialValues: { title: "", hours: "", label: "home" },
+  onSuccess: (_, form) => form.reset(),
+});
 ```
 
-An unsupported locale throws a `RangeError`, so check values that the user can change.
+The values shown in the table also become the defaults for the reset button. Pass a complete draft to `form.reset`, including the ID.
+The [todo form](examples/todo-app/app/todos/todo-form.tsx) uses both variants.
 
-An open form can still use `en-US` after the user switches to `de-DE` in another tab.
-The same text, `1.234`, then means 1.234 hours in the browser and 1234 hours on the server.
+If the user edits during a save, `form.reset` only updates the defaults. The newer edits stay on screen, even if the user restored the original value.
+This protection also applies if a delayed callback calls `form.reset` after `onSuccess` returns. Once a new submission starts, the hook ignores resets from earlier submissions.
+If the user edited during the save, all fields keep validating as the user types, including fields they haven't visited yet.
 
-After hydration, `useActionForm` sends the locale it used to validate the form.
-If it differs from the server's locale and the form includes a nonempty localized number, `defineFormAction` returns a form error before calling your handler.
-The user keeps their draft. Show `form.rootErrors` and let them review the number in the new format before saving again.
-Fields in `nativeNumbers` use the same format in every locale.
+A manual reset during a save takes effect immediately. A later success can update `saved` and the defaults for the next reset. The response leaves the visible draft and cleared feedback alone.
 
-##### 5.6.4 Parse without a form helper
-
-Most forms don't need this step. Use `parseFormData` in a Route Handler or to validate server values alongside submitted fields, as in [`changeTodo`](examples/todo-app/app/todos/change.ts).
-It follows the same rules and returns the same result type as Zod's `safeParse`.
-
-```ts
-import { formFields, parseFormData } from "nextjs-plus";
-import { renameSchema } from "./rename-schema";
-
-// 🧩 Get typed field names from the schema
-const fields = formFields(renameSchema);
-
-// 💡 Submit the ID and a title with extra spaces
-const form = new FormData();
-form.set(fields.id, "42");
-form.set(fields.title, "  Buy oat milk  ");
-
-// 🧩 Read the title after Zod trims it
-const result = parseFormData(renameSchema, form);
-// { success: true, data: { id: "42", title: "Buy oat milk" } }
-
-// 💡 Try the same form with a blank title
-form.set(fields.title, "   ");
-const invalid = parseFormData(renameSchema, form);
-if (!invalid.success) {
-  console.log(invalid.error.issues[0]?.message); // "Enter a title."
-}
-```
-
-If the `name` of an input has a typo, the browser submits the value under the wrong name and your schema never sees it.
-`formFields` gives you typed names for HTML controls, so TypeScript finds the typo. With `useActionForm`, use `form.fieldProps` or `form.fields` instead.
-
-Pass `extra` when a schema needs a value that the user must not choose, such as the author of a todo.
-If the author came from the form, a user could change it and save a todo under someone else's name.
-Read that value on the server and pass `extra` as a plain object. Validation fails if the form sends the same key.
-
-```ts
-// app/todos/read-rename.ts
-import { parseFormData } from "nextjs-plus";
-import { z } from "zod";
-import { renameSchema } from "./rename-schema";
-
-// 💡 Add the author to the fields from the form
-const authoredSchema = renameSchema.extend({ authorId: z.string() });
-
-export function readRename(form: FormData, session: { userId: string }) {
-  // 🧩 Take the author from the session and reject a form that sends its own
-  return parseFormData(authoredSchema, form, { extra: { authorId: session.userId } });
-}
-// { success: true, data: { id: "42", title: "Buy oat milk", authorId: "u1" } }
-```
-
-The todo app does this when you [complete or delete a todo](examples/todo-app/app/todos/change.ts).
+See the [file and submit button example](examples/todo-app/app/%28e2e%29/form-controls/form.tsx) for a separate **Preview** button and a file picker.
 
 ### 6. Cache helpers
 
@@ -1345,6 +1338,128 @@ They skip `false`, `null`, `undefined`, `""`, and `0`, so you can write `todo &&
 Next.js drops tags beyond the first 128, and those results would stay old. `cacheTags` throws a `RangeError` instead.
 For larger lists, tag the whole collection.
 
+### 7. FormData
+
+Use `parseFormData` in a Route Handler or to validate server values alongside submitted fields, as in [`changeTodo`](examples/todo-app/app/todos/change.ts).
+It returns the same result type as Zod's `safeParse`.
+
+#### 7.1 Typed names and server values
+
+```ts
+import { formFields, parseFormData } from "nextjs-plus";
+import { renameSchema } from "./rename-schema";
+
+// 🧩 Get typed field names from the schema
+const fields = formFields(renameSchema);
+
+// 💡 Submit the ID and a title with extra spaces
+const form = new FormData();
+form.set(fields.id, "42");
+form.set(fields.title, "  Buy oat milk  ");
+
+// 🧩 Read the title after Zod trims it
+const result = parseFormData(renameSchema, form);
+// { success: true, data: { id: "42", title: "Buy oat milk" } }
+
+// 💡 Try the same form with a blank title
+form.set(fields.title, "   ");
+const invalid = parseFormData(renameSchema, form);
+if (!invalid.success) {
+  console.log(invalid.error.issues[0]?.message); // "Enter a title."
+}
+```
+
+If the `name` of an input has a typo, the browser submits the value under the wrong name and your schema never sees it.
+`formFields` gives you typed names for HTML controls, so TypeScript finds the typo.
+
+Pass `extra` when a schema needs a value that the user must not choose, such as the author of a todo.
+If the author came from the form, a user could change it and save a todo under someone else's name.
+Read that value on the server and pass `extra` as a plain object. Validation fails if the form sends the same key.
+
+```ts
+// app/todos/read-rename.ts
+import { parseFormData } from "nextjs-plus";
+import { z } from "zod";
+import { renameSchema } from "./rename-schema";
+
+// 💡 Add the author to the fields from the form
+const authoredSchema = renameSchema.extend({ authorId: z.string() });
+
+export function readRename(form: FormData, session: { userId: string }) {
+  // 🧩 Take the author from the session and reject a form that sends its own
+  return parseFormData(authoredSchema, form, { extra: { authorId: session.userId } });
+}
+// { success: true, data: { id: "42", title: "Buy oat milk", authorId: "u1" } }
+```
+
+The todo app does this when you [complete or delete a todo](examples/todo-app/app/todos/change.ts).
+
+#### 7.2 Field rules
+
+Use a flat `z.object` with synchronous fields. TypeScript flags unsupported inputs such as nested objects, unions, and arrays of objects.
+The decoder also checks at runtime and throws a `TypeError` that names the field.
+A transform can still turn a supported input into an object because the decoder reads the input side of the schema.
+
+| Input         | Result                                                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Missing field | Zod applies the field's `optional` or `default` rule.                                                                                 |
+| Empty text    | Becomes `null` if the field is nullable. Otherwise, strings stay `""` and other types count as missing.                               |
+| Repeated name | Arrays keep every value. A non-array field fails, so no value is dropped without an error.                                            |
+| Checkbox      | `on` and `true` mean checked. An unchecked box sends nothing, so use `z.boolean().default(false)`.                                    |
+| Number        | Uses [URL number rules](#13-field-types), unless you set `locale`.                                                                    |
+| Date          | Use `z.iso.date()` for `<input type="date">`, which submits a day without a time. `z.date()` needs a full timestamp with a time zone. |
+| File          | `z.file()` keeps any file with a name. An empty file without a name counts as missing.                                                |
+
+For optional text such as a link, use `z.url().nullable().default(null)`. The parsed result contains `null` if the user leaves the input blank or the form doesn't render it.
+With `z.url().optional()`, a blank input still fails, because the browser submits `""`.
+
+For a group of checkboxes, use an array so you keep every checked value.
+For example, the [list filters](#1-search-params) can reuse the `label` schema for both checkboxes.
+
+```ts
+import { z } from "zod";
+import { label } from "./filters";
+
+// 💡 Allow any number of selected labels
+const labelsSchema = z.object({ labels: z.array(label).default([]) });
+// Checking both boxes produces { labels: ["home", "work"] }
+```
+
+If one value can't be converted, the other fields are still checked, so the user can fix everything at once. Errors follow the order of the fields in the schema.
+For example, a blank title and `abc` for hours produce both errors in one submission.
+Rules for the whole object, such as a `refine` that compares two fields, wait until every value converts.
+Rules for a whole array wait until all of its items convert.
+Otherwise, the user could see an error about a value that the form couldn't read.
+For malformed numbers, dates, and booleans, the field's Zod message takes priority.
+With `z.number("Enter a number of hours.").optional()`, the user sees "Enter a number of hours." once.
+
+Fields that the schema doesn't declare are ignored, so extra fields in a request never reach the parsed result.
+Use plain field names. Line breaks and `%` in a name can change during upload.
+
+#### 7.3 Number formats
+
+By default, the parser accepts numbers with a dot, such as `2.5`. In Germany, people write `2,5`, and the form would reject it.
+Set `locale` if users type numbers into a text input in their own format.
+
+A form with a `locale` can also contain an `<input type="number">`. The browser may show `2,5` in that input, but it always submits `2.5`.
+Read as German, that dot separates thousands. The form would reject `2.5` and turn `1.234` into `1234`.
+List these fields in `nativeNumbers`, so the dot stays a decimal point. Without a `locale`, you don't need `nativeNumbers`.
+
+Pass both options to `parseFormData` when a request mixes localized text with native number inputs.
+
+```ts
+import { parseFormData } from "nextjs-plus";
+import { z } from "zod";
+
+// 💡 Read hours from a German text input and days from a number input
+const estimate = z.object({ hours: z.number(), days: z.number() });
+
+export function readEstimate(body: FormData) {
+  // 🧩 Read "2,5" hours and "1.5" days
+  return parseFormData(estimate, body, { locale: "de-DE", nativeNumbers: ["days"] });
+}
+```
+
 ## Development
 
 With Node.js 26 and npm, run the [todo app](examples/todo-app/app/todos) from the repository root.
@@ -1371,7 +1486,7 @@ These are the current priorities. Some may only need an example in the todo app.
 | 1        | Concurrent edits        | Keep the user's draft when another tab has saved a newer version.            |
 | 2        | Combined route parsing  | Read path and search parameters in one call, checking the path first.        |
 | 3        | Filter links            | Change one filter in a link or redirect while keeping the rest of the query. |
-| 4        | Unsaved changes         | Tell users when their draft differs from the last saved values.              |
+| 4        | Unsaved changes         | Show unsaved edits and refresh drafts that have no local changes.            |
 | 5        | Multiple submit intents | Apply different validation rules to **Save draft** and **Publish**.          |
 | 6        | Pagination              | Redirect to the last page when the current page no longer exists.            |
 | 7        | Partial edits           | Tell an unchecked box from a field the form left out.                        |

@@ -1,7 +1,7 @@
 {
   "skills": {
     "technical-writing": {
-      "commit": "21fd23b108e61ccfbc99f48a07a3168dbec8e052",
+      "commit": "6806285baa693aa11896f68bdb1b9d12d54ff779",
       "computedHash": "4a8b50628c064dc9cd1c6e7d4e7325c21ffd3572f52775d3a0381fd8a69259f7",
       "skillPath": "harness/pstack/claude-code/skills/technical-writing/SKILL.md",
       "source": "cursor/plugins",

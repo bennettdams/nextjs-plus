@@ -1,6 +1,7 @@
-import { decodeDecimal } from "../decode.js";
+import { decodeDecimal, formatNumber } from "../decode.js";
 
-export function localizedDecimal(locale: string) {
+export function decimalCodec(locale?: string) {
+  if (locale === undefined) return { decode: decodeDecimal, encode: formatNumber };
   if (!Intl.NumberFormat.supportedLocalesOf(locale).length) {
     throw new RangeError(`Unsupported number locale: ${locale}`);
   }
@@ -17,7 +18,7 @@ export function localizedDecimal(locale: string) {
     .map((part) => part.value)
     .join("");
 
-  return (text: string) => {
+  function decode(text: string) {
     const prefix = text.startsWith("-") ? "-" : negativePrefix;
     const negative = prefix !== "" && text.startsWith(prefix);
     const unsigned = negative ? text.slice(prefix.length) : text;
@@ -36,5 +37,9 @@ export function localizedDecimal(locale: string) {
     return decodeDecimal(
       (negative ? "-" : "") + digits + (fraction === undefined ? "" : "." + fraction),
     );
-  };
+  }
+
+  // Grouping is optional. Preserve all digits, including small values that
+  // Intl.NumberFormat would round to zero with its default precision.
+  return { decode, encode: (value: number) => formatNumber(value).replace(".", decimal) };
 }

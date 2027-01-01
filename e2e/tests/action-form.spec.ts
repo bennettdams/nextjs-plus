@@ -78,70 +78,12 @@ test("create, correct a rejected edit, and move between filtered lists", async (
   await expect(page.getByRole("link", { name: "Email Sam" })).toBeVisible();
 });
 
-test("hidden ID errors appear at the form level and a missing ID cannot create a todo", async ({
-  page,
-}) => {
+test("the edit ID is part of the draft, with no mirrored inputs", async ({ page }) => {
   await start(page);
   await page.goto(home);
   await page.getByRole("link", { name: "Buy milk" }).click();
-  const id = page.locator('input[type="hidden"][name="id"]');
-  const original = await id.inputValue();
-  const title = page.getByLabel("Title");
-  await title.fill("Buy oat milk");
-  const error = page.locator("form").getByText(/Invalid todo ID|Todo unavailable/);
-  let posts = 0;
-  page.on("request", (request) => {
-    if (request.method() === "POST") posts++;
-  });
-
-  // Submit before React can restore the controlled value.
-  async function submit(value: string) {
-    await id.evaluate((input: HTMLInputElement, value) => {
-      input.value = value;
-      input.form!.requestSubmit();
-    }, value);
-  }
-
-  // A disabled control stays in the form but contributes no ID to FormData.
-  await id.evaluate((input: HTMLInputElement) => {
-    input.disabled = true;
-    input.form!.requestSubmit();
-    input.disabled = false;
-  });
-  await expect(error).toHaveText("Invalid todo ID.");
-  await expect(title).toHaveValue("Buy oat milk");
-  expect(posts).toBe(0);
-  await submit("00000000-0000-4000-8000-000000000001");
-  await expect(error).toHaveText("Todo unavailable.");
-  await expect(title).toHaveValue("Buy oat milk");
-  expect(posts).toBe(1);
-  await submit(original);
-  await expect(page.getByRole("status")).toHaveText("Saved Buy oat milk");
-  await expect(error).toHaveCount(0);
-});
-
-test("a missing ID input shows its error at the form level", async ({ page }) => {
-  await start(page);
-  await page.goto(home);
-  await page.getByRole("link", { name: "Buy milk" }).click();
-  const title = page.getByLabel("Title");
-  await title.fill("Buy oat milk");
-  let posts = 0;
-  page.on("request", (request) => {
-    if (request.method() === "POST") posts++;
-  });
-  await page.locator('input[type="hidden"][name="id"]').evaluate((input) => input.remove());
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.locator("form").getByText("Invalid todo ID.")).toHaveCount(1);
-  await expect(title).toHaveValue("Buy oat milk");
-  await expect(title).toHaveAttribute("aria-invalid", "false");
-
-  // Errors for visible fields stay inline.
-  await title.fill("X");
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("Use at least three characters.")).toHaveCount(1);
-  await expect(page.locator("form").getByText("Invalid todo ID.")).toHaveCount(1);
-  expect(posts).toBe(0);
+  await expect(page.getByLabel("Title")).toHaveValue("Buy milk");
+  await expect(page.locator('input[name="id"]')).toHaveCount(0);
 });
 
 test("a second workspace member cannot save the author's todo", async ({ page, context }) => {
@@ -163,7 +105,7 @@ test("a second workspace member cannot save the author's todo", async ({ page, c
   await expect(title).toHaveValue("Buy milk");
 });
 
-test("a hidden control sharing a visible field name keeps the error inline", async ({ page }) => {
+test("a stray named input cannot change the submitted draft", async ({ page }) => {
   await start(page);
   await page.goto("/todos/new");
   const title = page.getByLabel("Title");
@@ -176,43 +118,7 @@ test("a hidden control sharing a visible field name keeps the error inline", asy
     input.form!.append(hidden);
   });
   await page.getByRole("button", { name: "Create todo" }).click();
-  await expect(title).toHaveAccessibleDescription("Use a unique title. Expected a single value");
-  await expect(page.getByText("Expected a single value")).toHaveCount(1);
-});
-
-test("a submit button sharing a field name shows its error at the form level", async ({ page }) => {
-  await start(page);
-  await page.goto("/todos/new");
-  // Replace the text input. React restores the type of an input it still renders.
-  await page.getByLabel("Title").evaluate((input: HTMLInputElement) => {
-    const button = document.createElement("input");
-    button.type = "submit";
-    button.name = input.name;
-    button.value = "X";
-    input.form!.append(button);
-    // Without its own error element, the message can only appear at the form level.
-    input.form!.querySelector('[id*="-error-title"]')!.remove();
-    input.remove();
-  });
-  await page.getByRole("button", { name: "X", exact: true }).click();
-  await expect(page.locator("form").getByText("Use at least three characters.")).toHaveCount(1);
-});
-
-test("a custom widget with a hidden input shows its error once", async ({ page }) => {
-  await start(page);
-  await page.goto("/todos/new");
-  await page.getByLabel("Title").evaluate((input: HTMLInputElement) => {
-    const hidden = document.createElement("input");
-    hidden.type = "hidden";
-    hidden.name = input.name;
-    hidden.value = "X";
-    input.form!.append(hidden);
-    input.remove();
-  });
-  await page.getByRole("button", { name: "Create todo" }).click();
-  const error = page.locator("form").getByText("Use at least three characters.");
-  await expect(error).toHaveCount(1);
-  await expect(error).toHaveId(/-error-title$/);
+  await expect(page.getByRole("status")).toHaveText("Saved Buy oat milk");
 });
 
 test("the user's locale applies to the browser and the server", async ({ page, context }) => {
@@ -345,35 +251,37 @@ test("a server error does not take focus from a control the user moved to", asyn
   await expect(hours).toBeFocused();
 });
 
-test("a failed submit focuses the selected radio button", async ({ page }) => {
+test("a server error takes focus from an element around the form", async ({ page }) => {
   await start(page);
   await page.goto("/todos/new");
-  await page.getByLabel("Title").fill("Buy oat milk");
-  const work = page.getByRole("radio", { name: "work" });
-  await work.check();
-  // Submit before React can restore the value.
-  await work.evaluate((input: HTMLInputElement) => {
-    input.value = "other";
-    input.form!.requestSubmit();
-  });
-  await expect(page.getByText("Choose a list.")).toBeVisible();
-  await expect(work).toBeFocused();
+  const title = page.getByLabel("Title");
+  await title.fill("Buy milk");
+  const release = await holdSave(page);
+  try {
+    await page.getByRole("button", { name: "Create todo" }).click();
+    await expect(page.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    // A dialog can focus its container when the submit button is disabled.
+    await page.getByRole("main").evaluate((main) => {
+      main.tabIndex = -1;
+      main.focus();
+    });
+  } finally {
+    release();
+  }
+  await expect(page.getByText(duplicate)).toBeVisible();
+  await expect(title).toBeFocused();
 });
 
 test("a failed submit scrolls to the message if no control can take focus", async ({ page }) => {
   await start(page);
   await page.goto("/todos/new");
-  await page.getByLabel("Title").evaluate((input: HTMLInputElement) => {
-    const hidden = document.createElement("input");
-    hidden.type = "hidden";
-    hidden.name = input.name;
-    hidden.value = "X";
-    input.form!.append(hidden);
+  const title = page.getByLabel("Title");
+  await title.fill("X");
+  await title.evaluate((input: HTMLInputElement) => {
+    input.readOnly = true;
     input.form!.querySelector("fieldset")!.style.marginTop = "300vh";
-    input.remove();
   });
   const create = page.getByRole("button", { name: "Create todo" });
-  // Safari doesn't focus a button on click, so use the keyboard.
   await create.press("Enter");
   await expect(page.getByText("Use at least three characters.")).toBeInViewport();
   await expect(create).toBeFocused();
@@ -394,7 +302,7 @@ test("Zod messages take priority over required, minimum and decoding errors", as
   await expect(title).toHaveAccessibleDescription("Use a unique title. Enter a title.");
   await expect(hours).toHaveAccessibleDescription("Hours must be positive.");
 
-  // Exponents are valid HTML numbers but the decimal decoder rejects them.
+  // Number("1e2") is 100, but the decimal decoder rejects exponents.
   await hours.fill("1e2");
   await create.click();
   await expect(hours).toHaveAccessibleDescription("Enter a number of hours.");
@@ -426,10 +334,9 @@ test("an incomplete number cannot clear a nullable field, but deleting it can", 
   });
   await hours.fill("");
   await hours.pressSequentially("-");
-  const message = await hours.evaluate((input: HTMLInputElement) => input.validationMessage);
-  expect(message).not.toBe("");
+  await expect(hours).toHaveValue("-");
   await save.click();
-  await expect(hours).toHaveAccessibleDescription(message);
+  await expect(hours).toHaveAccessibleDescription("Enter a number of hours.");
   expect(posts).toBe(0);
   await hours.press("Backspace");
   await expect(hours).toHaveAttribute("aria-invalid", "false");
@@ -479,7 +386,7 @@ for (const laterEdit of [false, true]) {
   test(
     laterEdit
       ? "reset keeps a newer draft until the next reset"
-      : "reset adopts the saved edit when it arrives",
+      : "a pending reset holds the previous defaults until the next reset",
     async ({ page }) => {
       await start(page);
       await page.goto(home);
@@ -503,7 +410,7 @@ for (const laterEdit of [false, true]) {
         release();
       }
       await expect(page.getByRole("heading")).toHaveText("Edited milk");
-      await expect(title).toHaveValue(laterEdit ? "Buy oat milk" : "Edited milk");
+      await expect(title).toHaveValue(laterEdit ? "Buy oat milk" : "Buy milk");
       await expect(page.getByRole("status")).toBeEmpty();
       await reset.click();
       await expect(title).toHaveValue("Edited milk");
@@ -559,38 +466,6 @@ test("a second list selection survives an earlier move and resets to the saved l
   await expect(list("work")).toBeChecked();
 });
 
-for (const internal of [true, false]) {
-  test(
-    internal
-      ? "a widget's internal input event does not prevent a successful reset"
-      : "a widget can forward a user edit to prevent a reset",
-    async ({ page }) => {
-      await start(page);
-      await page.goto("/todos/new");
-      const title = page.getByLabel("Title");
-      await title.fill("Call Sam");
-      const release = await holdSave(page);
-      try {
-        await page.getByRole("button", { name: "Create todo" }).click();
-        await expect(page.getByRole("button", { name: "Saving…" })).toBeDisabled();
-        await title.evaluate((input: HTMLInputElement, internal) => {
-          // Sliders stop programmatic updates and bubble user edits.
-          const slider = document.createElement("input");
-          slider.hidden = true;
-          if (internal) slider.addEventListener("input", (event) => event.stopPropagation());
-          input.form!.append(slider);
-          slider.value = internal ? "0" : "7";
-          slider.dispatchEvent(new Event("input", { bubbles: true }));
-        }, internal);
-      } finally {
-        release();
-      }
-      await expect(page.getByRole("status")).toHaveText("Saved Call Sam");
-      await expect(title).toHaveValue(internal ? "" : "Call Sam");
-    },
-  );
-}
-
 test("success preserves edits to controls outside the validation schema", async ({ page }) => {
   await start(page);
   await page.goto("/todos/new");
@@ -636,42 +511,194 @@ test("a server root error survives edits and clears on reset", async ({ page, co
   await expect(page.getByRole("link", { name: "Draft" })).toHaveCount(0);
 });
 
-for (const javaScriptEnabled of [false, true]) {
-  test.describe(javaScriptEnabled ? "before hydration" : "without JavaScript", () => {
-    test.use({ javaScriptEnabled });
-    test("native form posts show errors and accept a correction", async ({ page }) => {
-      if (javaScriptEnabled) await page.route("**/_next/static/**/*.js*", (route) => route.abort());
-      await start(page);
-      await page.goto("/todos/new");
-      const title = page.getByLabel("Title");
-      const create = page.getByRole("button", { name: "Create todo" });
-      await title.fill(" X ");
-      await create.click();
-      await expect(page.getByText("Use at least three characters.")).toBeVisible();
-      await title.fill("Write letter");
-      await create.click();
-      await expect(title).toHaveValue("");
-      await expect(page.getByRole("status")).toHaveText("Saved Write letter");
-      await title.fill("Write letter");
-      await create.click();
-      await expect(page.getByText(duplicate)).toBeVisible();
-    });
+test("a silent change to a text control blocks stale writes until the user edits again", async ({
+  page,
+}) => {
+  await start(page);
+  await page.goto("/todos/new");
+  const title = page.getByLabel("Title");
+  await title.fill("Call Sam");
+  let posts = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST") posts++;
   });
-}
+  await title.evaluate((input: HTMLInputElement) => {
+    input.value = "Call Lee";
+  });
+  await expect(title).toHaveValue("Call Lee");
+  await page.getByRole("button", { name: "Create todo" }).click();
+  await expect(title).toHaveAccessibleDescription(/Re-enter it/);
+  await expect(title).toBeFocused();
+  await title.press("Enter");
+  expect(posts).toBe(0);
+  await title.fill("Call Alex");
+  await title.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("Saved Call Alex");
+  expect(posts).toBe(1);
+});
 
-test.describe("native validation", () => {
-  test.use({ javaScriptEnabled: false });
-  test("a blank title and malformed hours show both schema messages without JavaScript", async ({
-    page,
-  }) => {
-    await start(page);
-    await page.goto("/todos/new");
-    const hours = page.getByLabel("Estimated hours");
-    await hours.fill("1e2");
-    await page.getByRole("button", { name: "Create todo" }).click();
-    await expect(page.getByLabel("Title")).toHaveAccessibleDescription(
-      "Use a unique title. Enter a title.",
-    );
-    await expect(hours).toHaveAccessibleDescription("Enter a number of hours.");
+test("local errors follow remaining rows and revalidate across titles", async ({ page }) => {
+  await page.goto("/todo-batch");
+  const titles = page.getByLabel("Title");
+  const save = page.getByRole("button", { name: "Save" });
+  await save.click();
+  await expect(titles.last()).toBeFocused();
+  await page.getByText("Remove").first().click();
+  await expect(titles).toHaveAccessibleDescription("Enter a title.");
+  await titles.fill("Buy milk");
+  await page.getByText("Add todo").click();
+  await titles.last().fill(" BUY MILK ");
+  await save.click();
+  await expect(titles.last()).toHaveAccessibleDescription("Duplicate title.");
+  await titles.first().fill("Buy oat milk");
+  await expect(titles.last()).toHaveAttribute("aria-invalid", "false");
+});
+
+test("a late field error follows a row through removal and unrelated edits", async ({ page }) => {
+  await page.goto("/todo-batch");
+  const titles = page.getByLabel("Title");
+  const save = page.getByRole("button", { name: "Save" });
+  await titles.last().fill("Buy bread");
+  const release = await holdSave(page);
+  try {
+    await save.click();
+    await expect(save).toBeDisabled();
+    await page.getByText("Remove").first().click();
+    await page.getByRole("slider").press("End");
+  } finally {
+    release();
+  }
+  await expect(titles).toHaveAccessibleDescription("Title already taken.");
+  await expect(page.getByRole("slider")).toBeFocused();
+  await titles.fill("Buy oats");
+  await expect(titles).toHaveAttribute("aria-invalid", "false");
+  await save.click();
+  await expect(page.getByRole("status")).toHaveText("Saved 1");
+  await expect(titles).toHaveValue("Buy oats");
+});
+
+test("without a reset, the submitted draft stays and becomes the new default", async ({ page }) => {
+  await page.goto("/todo-batch");
+  const titles = page.getByLabel("Title");
+  const save = page.getByRole("button", { name: "Save" });
+  const status = page.getByRole("status");
+  const reset = page.getByRole("button", { name: "Reset" });
+  await titles.last().fill("Buy oats");
+  const release = await holdSave(page);
+  try {
+    await save.click();
+    await expect(save).toBeDisabled();
+    await page.getByText("Remove").first().click();
+  } finally {
+    release();
+  }
+  await expect(status).toHaveText("Saved 2");
+  await expect(titles).toHaveCount(1);
+
+  // The default is the submitted list, without the later removal.
+  await reset.click();
+  await expect(titles).toHaveCount(2);
+  await expect(titles.last()).toHaveValue("Buy oats");
+
+  // A saved draft starts over, so errors wait until the user leaves the field.
+  await page.getByText("Remove").first().click();
+  await save.click();
+  await expect(status).toHaveText("Saved 1");
+  await titles.fill("");
+  await expect(titles).toHaveAttribute("aria-invalid", "false");
+  await titles.blur();
+  await expect(titles).toHaveAccessibleDescription("Enter a title.");
+  await reset.click();
+  await expect(titles).toHaveCount(1);
+  await expect(titles).toHaveValue("Buy oats");
+});
+
+test("a corrected row ignores a pending conflict", async ({ page }) => {
+  await page.goto("/todo-batch");
+  const title = page.getByLabel("Title").last();
+  const save = page.getByRole("button", { name: "Save" });
+  await title.fill("Buy bread");
+  const release = await holdSave(page);
+  try {
+    await save.click();
+    await expect(save).toBeDisabled();
+    await title.fill("Buy oats");
+  } finally {
+    release();
+  }
+  await expect(save).toBeEnabled();
+  await expect(title).toHaveAttribute("aria-invalid", "false");
+  await expect(page.getByText("Title already taken.")).toHaveCount(0);
+});
+
+test("50 rows retain text and slider edits with validation errors visible", async ({ page }) => {
+  await page.goto("/todo-batch");
+  await page.getByText("Add todo").evaluate((button: HTMLButtonElement) => {
+    for (let i = 2; i < 50; i++) button.click();
   });
+  const titles = page.getByLabel("Title");
+  await expect(titles).toHaveCount(50);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(titles.last()).toHaveAccessibleDescription("Enter a title.");
+  await titles.first().fill("");
+  await titles.first().pressSequentially("Buy oat milk");
+  const slider = page.getByRole("slider").first();
+  await slider.scrollIntoViewIfNeeded();
+  const box = await slider.boundingBox();
+  if (!box) throw new Error("Missing priority control");
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * 0.8, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.2, y, { steps: 20 });
+  await page.mouse.up();
+  await expect(slider).toHaveValue(/^[12]$/);
+  await expect(titles.first()).toHaveValue("Buy oat milk");
+  await expect(titles.last()).toHaveAccessibleDescription("Enter a title.");
+});
+
+test("the draft picks up text entered before hydration", async ({ page }) => {
+  await start(page);
+  let release!: () => void;
+  const scripts = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await scripts;
+    await route.continue();
+  });
+  await page.goto("/todos/new", { waitUntil: "commit" });
+  const title = page.getByLabel("Title");
+  await title.fill("Call Sam");
+  await page.getByRole("radio", { name: "work" }).check();
+  release();
+  // The hook can't read a custom binding, so the control shows the draft again.
+  await expect(page.getByRole("radio", { name: "home" })).toBeChecked();
+  await expect(title).toHaveValue("Call Sam");
+  await title.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("Saved Call Sam");
+});
+
+test("text that Firefox restores on reload stays in the draft", async ({ page, browserName }) => {
+  test.skip(browserName !== "firefox", "Other browsers start with an empty form.");
+  await start(page);
+  await page.goto("/todos/new");
+  const title = page.getByLabel("Title");
+  await title.fill("Call Sam");
+  await page.getByRole("radio", { name: "work" }).check();
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "home" })).toBeChecked();
+  await expect(title).toHaveValue("Call Sam");
+  await title.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("Saved Call Sam");
+});
+
+test("a submit before hydration keeps the values out of the URL", async ({ page }) => {
+  await page.route("**/_next/static/**/*.js*", (route) => route.abort());
+  await page.goto("/workspace");
+  await page.getByLabel("Workspace name").fill("Secret project");
+  const navigation = page.waitForRequest((request) => request.isNavigationRequest());
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  const request = await navigation;
+  expect(request.method()).toBe("POST");
+  expect(request.url()).not.toContain("Secret");
+  await expect(page.getByLabel("Workspace name")).toHaveValue("");
+  await expect(page).toHaveURL("/workspace");
 });

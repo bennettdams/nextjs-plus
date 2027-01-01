@@ -8,7 +8,7 @@ import { workspaceSchema } from "./schema";
 
 export default function Page() {
   const form = useActionForm(workspaceSchema, startWorkspace, {
-    permalink: routes.workspace.href(),
+    initialValues: { name: "" },
   });
   const errors = [...form.fieldErrors("name"), ...form.rootErrors];
 

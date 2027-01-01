@@ -11,6 +11,7 @@ test("each entry exports exactly the documented helpers", () => {
     "defineSearchParams",
     "fail",
     "formFields",
+    "numberText",
     "ok",
     "param",
     "parseFormData",

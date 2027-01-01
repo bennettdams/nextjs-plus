@@ -12,15 +12,17 @@ function skip(): Promise<ActionResult<string>> {
 }
 
 export function RatingForm() {
-  const [rating, setRating] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
-  const form = useActionForm(ratingSchema, saveRating, { onReset: () => setRating(null) });
+  const form = useActionForm(ratingSchema, saveRating, {
+    initialValues: { rating: null, source: "" },
+    onSuccess: (_, form) => form.reset(),
+  });
   const skipRating = withCallbacks(skip, { onSuccess: setNotice });
-  const { name, ...aria } = form.fieldProps("rating");
+  const { rating } = form.values;
   return (
     <form {...form.props}>
       <div
-        {...aria}
+        {...form.aria("rating")}
         role="slider"
         tabIndex={0}
         aria-label="Rating"
@@ -29,13 +31,11 @@ export function RatingForm() {
         aria-valuenow={rating ?? 0}
         onKeyDown={(event) => {
           if (!/^\d$/.test(event.key)) return;
-          setRating(Number(event.key));
-          form.validateField("rating");
+          form.setValue("rating", Number(event.key));
         }}
       >
         {rating ?? "—"}
       </div>
-      <input type="hidden" name={name} value={rating ?? ""} />
       <p id={form.errorId("rating")} style={{ minHeight: "1lh" }}>
         {form.fieldError("rating")}
       </p>

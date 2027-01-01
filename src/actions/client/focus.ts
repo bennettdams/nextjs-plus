@@ -1,40 +1,35 @@
-import { isVisibleControl } from "./hidden.js";
+export function errorId(id: string, key: string) {
+  return `${id}-error-${encodeURIComponent(key)}`;
+}
 
 function byPosition(a: Element, b: Element) {
   return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
 }
 
-// Focus the first control on the page that the user can fix. A custom widget
-// counts if its aria-describedby points to the field's error element.
-export function focusFirstError(
-  form: HTMLFormElement,
-  names: Iterable<string>,
-  errorId: (name: string) => string,
-) {
-  const controls = [...Reflect.get(HTMLFormElement.prototype, "elements", form)].filter(
-    isVisibleControl,
-  );
+// Use the ARIA link for both native and custom controls, including external
+// inputs. Prefer the selected radio in a group.
+export function focusFirstError(document: Document, id: string, keys: string[]) {
   const targets = new Set<HTMLElement>();
   const messages: HTMLElement[] = [];
-  for (const name of names) {
-    const id = errorId(name);
-    const named = controls.filter((control) => control.name === name);
-    const selected = named.find(
-      (control) =>
-        control instanceof HTMLInputElement && control.type === "radio" && control.checked,
-    );
-    const linked = document.querySelectorAll<HTMLElement>(
-      `[aria-describedby~="${CSS.escape(id)}"]`,
-    );
-    for (const target of selected ? [selected] : [...named, ...linked]) targets.add(target);
-    const message = document.getElementById(id);
+  for (const key of keys) {
+    const target = errorId(id, key);
+    const linked = [
+      ...document.querySelectorAll<HTMLElement>(`[aria-describedby~="${CSS.escape(target)}"]`),
+    ];
+    const selected = linked.find((control) => control.matches('input[type="radio"]:checked'));
+    for (const control of selected ? [selected] : linked) targets.add(control);
+    const message = document.getElementById(target);
     if (message) messages.push(message);
   }
   for (const target of [...targets].sort(byPosition)) {
     if (target.hasAttribute("readonly")) continue;
-    // Disabled, hidden and unfocusable elements ignore this call.
     target.focus();
     if (target.matches(":focus")) return;
   }
   messages.sort(byPosition)[0]?.scrollIntoView({ block: "center" });
+}
+
+// Named controls can shadow properties on the form, including ownerDocument.
+export function formDocument(form: HTMLFormElement): Document {
+  return Reflect.get(Node.prototype, "ownerDocument", form) ?? document;
 }

@@ -1,10 +1,9 @@
 import { z } from "zod";
 import { decodeDecimal, decodeTimestamp } from "../decode.js";
 import { describeField, type Field } from "./fields.js";
-import { localizedDecimal } from "./numbers.js";
+import { decimalCodec } from "./numbers.js";
 
 type FormKey<S extends z.ZodObject> = Exclude<keyof S["shape"], symbol | `$ACTION_${string}`>;
-export type FormName<S extends z.ZodObject> = `${FormKey<S>}`;
 type Names<S extends z.ZodObject> = {
   readonly [K in FormKey<S>]: `${K}`;
 };
@@ -55,27 +54,8 @@ export type FormSchema<S extends z.ZodObject> = S & {
   shape: Record<UnsupportedKeys<S>, never>;
 };
 
-type Null<T> = T extends { _zod: { def: { type: "nullable" } } }
-  ? null
-  : T extends {
-        _zod: { def: { type: Wrapper; innerType: infer U } | { type: "pipe"; in: infer U } };
-      }
-    ? Null<U>
-    : never;
-
-// Coercing schemas default to unknown input. Use the decoded scalar type
-// before any transforms.
-type Input<T> = unknown extends z.input<T> ? z.output<Unwrap<T>> : z.input<T>;
-// The decoder reads an empty control as null if the input accepts it.
-type HiddenValue<T> = Extract<Input<T>, string | number | boolean | Date> | Null<T>;
-
-/** The values a hidden control can submit. Read the shape so loose objects keep their keys. */
-export type HiddenValues<S extends z.ZodObject> = {
-  [K in FormKey<S> as `${K}`]: HiddenValue<S["shape"][K]>;
-};
-
 type Numeric = z.core.$ZodType<number> & { _zod: { def: { type: "number" | "literal" | "enum" } } };
-export type NumberKey<S extends z.ZodObject> = {
+type NumberKey<S extends z.ZodObject> = {
   [K in FormKey<S>]: Scalar<S["shape"][K]> extends Numeric ? `${K}` : never;
 }[FormKey<S>];
 
@@ -128,8 +108,7 @@ export function decodeFormData<S extends z.ZodObject>(
   form: FormData,
   options: Options<NoInfer<S>> = {},
 ) {
-  const defaultNumber =
-    options.locale === undefined ? decodeDecimal : localizedDecimal(options.locale);
+  const defaultNumber = decimalCodec(options.locale).decode;
   const shape: Record<string, z.core.$ZodType> = schema.shape;
   const keys = formKeys(shape);
   const nativeNumbers = new Map<string, Field>();

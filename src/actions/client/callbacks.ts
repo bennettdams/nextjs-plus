@@ -2,9 +2,12 @@
 
 import type { ActionResult as Result } from "../index.js";
 
-type Callback<T> = [T] extends [never] ? never : (value: T) => unknown;
-export type Callbacks<R extends Result> = {
-  onSuccess?: Callback<Extract<R, { status: "success" }>["data"]>;
+type Callback<T, Rest extends unknown[] = []> = [T] extends [never]
+  ? never
+  : (value: T, ...rest: Rest) => unknown;
+// useActionForm passes its reset to onSuccess as an extra argument.
+export type Callbacks<R extends Result, Rest extends unknown[] = []> = {
+  onSuccess?: Callback<Extract<R, { status: "success" }>["data"], Rest>;
   onError?: Callback<Extract<R, { status: "error" }>>;
 };
 

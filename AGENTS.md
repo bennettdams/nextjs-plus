@@ -8,7 +8,7 @@ Every change to the root `README.md` must preserve the numbered feature overview
 - Put a **TL;DR** immediately after the description. Introduce the shared example in one sentence, then give the 🧩 and 💡 legend once.
 - Give each available feature a numbered TL;DR entry. Link the feature name to its section and show each package import path it uses.
 - Group the form and action helpers under **4. Server Actions** and **5. Forms**.
-- Present `defineFormAction` and `useActionForm` as the way to build forms. Form data isn't a feature of its own. Keep `parseFormData` and `formFields` out of the TL;DR and document them in **5.6 Form data**, the last subsection of Forms.
+- Present `defineFormAction` and `useActionForm` as the way to build forms. Document the standalone `parseFormData` and `formFields` helpers in **7. FormData**, the last entry in both the TL;DR and the API reference.
 - Above each TL;DR example, write two separate paragraphs in this order. Use one pair for an example that spans a server and a client code block.
   - 🧩 Explain in one sentence what the library does for the developer.
   - 💡 Explain in one sentence what the example builds or what the user will see.
